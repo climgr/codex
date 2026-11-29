@@ -138,16 +138,27 @@ Always use `${TMPDIR:-/tmp}` (shell) or `os.TempDir()` / `std::env::temp_dir()` 
 
 ## Cleanup
 
+Creation must use the namespaced structure above. Cleanup may remove a
+previously created, specifically identified task artifact directly under the
+OS temporary root (including `/tmp/` or `$HOME/.local/tmp/`) or under the
+project's namespaced temp directory. This applies to artifacts from another
+named project when the current task owns or diagnosed the artifact. Inspect
+each target and remove only the exact file or directory; never remove the temp
+root, organization root, all projects' directories, or a broad glob such as
+`/tmp/*`. Shared cache roots need confirmation; a task-specific cache may be
+removed when its exact path and ownership are established. The forbidden
+patterns above govern where artifacts may be created, not cleanup of a known
+artifact already present there.
+
 ```bash
-# List all temp dirs for this org
+# Inspect this project's temp root before selecting exact cleanup targets.
 ls -la "${TMPDIR:-/tmp}/${PROJECT_ORG}/"
 
-# Remove all temp dirs for this project (guard both vars — empty var → rm -rf /tmp/*)
-[ -n "${PROJECT_ORG}" ] && [ -n "${INTERNAL_NAME}" ] && \
-  rm -rf "${TMPDIR:-/tmp}/${PROJECT_ORG}/${INTERNAL_NAME}-"*
+# Remove the exact disposable directory returned by mktemp earlier in this task.
+rm -rf -- "$TEMP_DIR"
 
-# Remove entire org temp tree (only when certain nothing else uses it)
-[ -n "${PROJECT_ORG}" ] && rm -rf "${TMPDIR:-/tmp}/${PROJECT_ORG}/"
+# Remove one specifically identified temporary file.
+rm -f -- "${TMPDIR:-/tmp}/known-task-artifact.log"
 ```
 
 ## AI-Specific Rules
