@@ -155,10 +155,10 @@ created, not cleanup of a known artifact already present there.
 ls -la "${TMPDIR:-/tmp}/${PROJECT_ORG}/"
 
 # Remove the exact disposable directory returned by mktemp earlier in this task.
-rm -rf -- "$TEMP_DIR"
+rm -r -- "$TEMP_DIR"
 
 # Remove one specifically identified temporary file.
-rm -f -- "${TMPDIR:-/tmp}/known-task-artifact.log"
+rm -- "${TMPDIR:-/tmp}/known-task-artifact.log"
 ```
 
 ## AI-Specific Rules

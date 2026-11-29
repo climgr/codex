@@ -176,10 +176,11 @@ path and contents identify it as temporary or generated cache data. It need
 not have been created by the current task or project. Inspect the target
 first; never delete a temp root, organization root, home directory or its
 contents, shared cache root, system path, or use a broad wildcard such as
-`/tmp/*` or `~/*`. `--` is the option terminator, not an approval condition;
-use `rm -f -- "$file"` for a file or `rm -rf -- "$dir"` for a confirmed
-disposable directory. Follow `security_conventions.md` for the detailed
-gates.
+`/tmp/*` or `~/*`. `--` is the option terminator, not an approval condition.
+Use `rm -- "$file"` for a file or `rm -r -- "$dir"` for a confirmed
+disposable directory. Avoid `-f`; if non-forced removal fails, report the
+specific failure instead of silently escalating. Follow
+`security_conventions.md` for the detailed gates.
 
 ## Verification
 
