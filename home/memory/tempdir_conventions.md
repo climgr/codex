@@ -141,14 +141,14 @@ Always use `${TMPDIR:-/tmp}` (shell) or `os.TempDir()` / `std::env::temp_dir()` 
 Creation must use the namespaced structure above. Cleanup may remove a
 previously created, specifically identified task artifact directly under the
 OS temporary root (including `/tmp/` or `$HOME/.local/tmp/`) or under the
-project's namespaced temp directory. This applies to artifacts from another
-named project when the current task owns or diagnosed the artifact. Inspect
-each target and remove only the exact file or directory; never remove the temp
-root, organization root, all projects' directories, or a broad glob such as
-`/tmp/*`. Shared cache roots need confirmation; a task-specific cache may be
-removed when its exact path and ownership are established. The forbidden
-patterns above govern where artifacts may be created, not cleanup of a known
-artifact already present there.
+project's namespaced temp directory. This applies to a clearly identified
+temporary artifact from another project; it need not have been created by the
+current task. Inspect each target and remove only the exact file or directory;
+never remove the temp root, organization root, all projects' directories, or
+a broad glob such as `/tmp/*`. Shared cache roots need confirmation; an exact
+generated cache target may be removed when its path and contents identify it
+as disposable. The forbidden patterns above govern where artifacts may be
+created, not cleanup of a known artifact already present there.
 
 ```bash
 # Inspect this project's temp root before selecting exact cleanup targets.

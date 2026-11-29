@@ -166,18 +166,20 @@ Build security into code: parameterize database queries, use constant-time
 credential comparisons, and protect against CSRF, XSS, SSRF, IDOR, and path
 traversal.
 
-Require explicit user confirmation before `rm -rf` outside a verified,
-task-owned temporary or cache artifact, force pushes, dropping tables or
+Require explicit user confirmation before `rm -rf` outside a clearly
+disposable temporary or cache target, force pushes, dropping tables or
 branches, or other irreversible actions. Remove an exact, identified file or
 directory under `${TMPDIR:-/tmp}`, `/tmp`, `$HOME/.local/tmp`,
 `${TMPDIR:-/tmp}/{project_org}/{project_name}/`, a project-scoped temp/cache
-path, or `$HOME/.cache/{tool}/{project}` without extra confirmation when it
-belongs to the current task, even if the artifact is in another project's
-temp namespace. Inspect the target first; never delete a temp root,
-organization root, shared cache root, or use a broad wildcard such as
-`/tmp/*`. Use the narrowest `rm` form that fits (`rm -f -- "$file"` for a
-file, or `rm -rf -- "$dir"` for a verified disposable directory). Follow
-`security_conventions.md` for the detailed gates.
+path, or `$HOME/.cache/{tool}/{project}` without extra confirmation when its
+path and contents identify it as temporary or generated cache data. It need
+not have been created by the current task or project. Inspect the target
+first; never delete a temp root, organization root, home directory or its
+contents, shared cache root, system path, or use a broad wildcard such as
+`/tmp/*` or `~/*`. `--` is the option terminator, not an approval condition;
+use `rm -f -- "$file"` for a file or `rm -rf -- "$dir"` for a confirmed
+disposable directory. Follow `security_conventions.md` for the detailed
+gates.
 
 ## Verification
 
