@@ -48,7 +48,7 @@ func EnsureSchema(db *sql.DB) error {
 | **Never destructive** | Never `DROP COLUMN`, `DROP TABLE`, or `DELETE` in schema updates |
 | **Add only** | Add columns, add tables, add indexes |
 | **Defaults required** | New columns must have `DEFAULT` or be `NULL`-able |
-| **No renames** | Add new column, migrate data in application code, leave old column — never drop it |
+| **No renames** | Applies to project-owned columns: add a new column, migrate data in application code, leave the old column, and never drop it. The template may rename a column to its canonical name (scheduler `task_id`→`id`, `task_name`→`name`, `ran_at`→`started_at`) using a guarded, idempotent `ALTER TABLE ... RENAME COLUMN old TO new`; do this only when the old column exists and the new one does not (`PRAGMA table_info` on SQLite/libSQL, `information_schema.columns` elsewhere; SQL Server uses `sp_rename`). Keep the data, drop nothing, and add a plain column if neither name exists. |
 | **Comment the version** | Each schema update entry notes the version that introduced it |
 
 ### Cross-database "column already exists" handling
@@ -214,12 +214,13 @@ Fixes `database is locked` (`SQLITE_BUSY`). Applies to every SQLite file the app
 The database and cache each accept ONE full URL: `server.database.url` and `server.cache.url`.
 
 - `DATABASE_URL`, `CACHE_URL` and `DATABASE_DRIVER` are first-run (init-only) seeds and are ignored afterwards
-- The URL scheme picks the driver: `sqlite` (file path), `libsql`/`turso`, `postgres`, `mysql`/`mariadb`, `mssql`, `mongodb`; cache: `valkey`/`redis`
+- The URL scheme picks the driver: `sqlite` (file path) or `libsql`/`turso` (remote) for API and HYBRID projects (single-instance scope: no PostgreSQL, MySQL, or MongoDB); SERVER projects add the remote SQL drivers listed by their template; cache uses `valkey`/`redis`
 - TLS is on only when the URL asks for it, then enabled automatically; the certificate is NOT verified by default (verification is opt-in)
 - Passwords are accepted as typed — the user does not encode them
-- A URL that carries a credential is saved to `secrets.yml`; a URL without one stays in `server.yml`
+- A URL that carries a credential (userinfo, or a `password`, `pwd`, `token`, or `authToken` query value) is saved to `secrets.yml`; a URL without one stays in `server.yml`
 - Logs and output show only the redacted form (`scheme://user:********@host:port/name`)
 - A rejected URL never falls back to another database
+- Go libSQL uses `github.com/tursodatabase/libsql-client-go` (remote, pure Go, `CGO_ENABLED=0`). It remains required despite upstream deprecation; `go-libsql` (CGO, four platforms only) is forbidden.
 
 ---
 

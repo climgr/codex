@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202609170001-git
+##@Version           :  202611261039-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -40,7 +40,7 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202609170001-git"
+VERSION="202611261039-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -uo pipefail
 # - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -456,7 +456,7 @@ BLOCK_HOST_TOOLCHAIN_FIRST_BASE="${BLOCK_HOST_TOOLCHAIN_FIRST##*/}"
 case "$BLOCK_HOST_TOOLCHAIN_FIRST_BASE" in
 
   # ── Go ────────────────────────────────────────────────────────────────────
-  go|gofmt|goimports|golangci-lint|gopls|godoc)
+  go|gofmt|goimports|golangci-lint|govulncheck|gopls|godoc)
     BLOCK_HOST_TOOLCHAIN_DOCKER_CMD="  docker run --rm \\
     --name \"${BLOCK_HOST_TOOLCHAIN_PROJECT_NAME}-\$(tr -dc 'a-z0-9' </dev/urandom | head -c8)\" \\
     --memory=\"${BLOCK_HOST_TOOLCHAIN_DOCKER_MEM}\" --cpus=\"${BLOCK_HOST_TOOLCHAIN_DOCKER_CPUS}\" \\
@@ -472,7 +472,7 @@ case "$BLOCK_HOST_TOOLCHAIN_FIRST_BASE" in
     ;;
 
   # ── Rust ──────────────────────────────────────────────────────────────────
-  cargo|rustc|rustup|rustfmt|wasm-pack)
+  cargo|cargo-clippy|clippy-driver|rustc|rustup|rustfmt|wasm-pack)
     BLOCK_HOST_TOOLCHAIN_DOCKER_CMD="  docker run --rm \\
     --name \"${BLOCK_HOST_TOOLCHAIN_PROJECT_NAME}-\$(tr -dc 'a-z0-9' </dev/urandom | head -c8)\" \\
     --memory=\"${BLOCK_HOST_TOOLCHAIN_DOCKER_MEM}\" --cpus=\"${BLOCK_HOST_TOOLCHAIN_DOCKER_CPUS}\" \\
@@ -594,7 +594,7 @@ case "$BLOCK_HOST_TOOLCHAIN_FIRST_BASE" in
   # tools require the Android toolchain image, not a bare JVM/Gradle image.
   # Source is mounted at /workspace, never over /opt/android-sdk (the image's
   # own SDK install path).
-  gradle|gradlew|adb|sdkmanager|apksigner|zipalign|d8|r8|aapt2)
+  gradle|gradlew|adb|sdkmanager|apksigner|zipalign|d8|r8|aapt2|ktlint|detekt)
     BLOCK_HOST_TOOLCHAIN_DOCKER_CMD="  docker run --rm \\
     --name \"${BLOCK_HOST_TOOLCHAIN_PROJECT_NAME}-\$(tr -dc 'a-z0-9' </dev/urandom | head -c8)\" \\
     --memory=\"${BLOCK_HOST_TOOLCHAIN_DOCKER_MEM}\" --cpus=\"${BLOCK_HOST_TOOLCHAIN_DOCKER_CPUS}\" \\

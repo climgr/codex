@@ -40,10 +40,14 @@ from scoped units of work, not from picking a cheaper model for the user.
 
 ## Agents Never Commit
 
-**Hard rule, no exceptions.** Every agent/subagent type, including forked
-agents, edits and reports back only; only the main session reviews the full
-diff, writes `COMMIT_MESS`, and runs `gitcommit`. Mechanically enforced by
-`no-subagent-commit.sh`; not a judgment call an agent can override.
+**Hard workflow rule, no exceptions.** Every agent/subagent type, including
+forked agents, edits and reports back only; only the main session reviews the
+full diff, writes `COMMIT_MESS`, and runs `gitcommit`. Agents never write
+`COMMIT_MESS`; a message-drafting agent returns proposed text to the primary
+session. Codex's `SubagentStart` hook injects these boundaries, but Codex does
+not expose subagent identity during `PreToolUse`, so this is not a hard
+pre-execution block. The primary session enforces the rule through task
+assignment and review.
 
 ## Agents Never Run Tests, Builds, or Gates
 
@@ -57,6 +61,19 @@ names the gate commands the main session should run. This is a workflow rule for
 hook in this configuration that reliably distinguishes delegated agent tool
 calls, so the primary session must enforce it when assigning work. A prompt
 that tells an agent to "run the tests" does not override the rule.
+
+Claude's `no-subagent-gates.sh` and `no-subagent-commit.sh` rely on
+`agent_id` during `PreToolUse` to block subagent commands before they run.
+Codex exposes `agent_id` at `SubagentStart` and `SubagentStop`, but not in
+`PreToolUse`; a stop hook runs after the command and cannot enforce the same
+pre-execution block. The Codex `SubagentStart` hook injects these work
+boundaries into each delegated agent's context, and the primary session also
+enforces them through task assignment and review. `lint-agent-mark.sh` is not
+ported because this project's commit gate requires direct lint runs; an agent
+report cannot satisfy it. The primary session runs direct linters.
+`herdr-agent-state.sh` is installed and managed by
+the Herdr integration to report Claude sessions to Herdr, so it is not a user
+rule to copy into Codex configuration.
 
 ## "No Edits" in a Prompt Is Not Enforcement
 

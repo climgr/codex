@@ -1,37 +1,38 @@
 ---
 name: Shell lifetime conventions
-description: Timeout tiers, polling rules, background-process ownership, and follow-mode bounds for every shell command — enforced by bound-shell-lifetime.sh
+description: Codex command duration, session tracking, polling, background-process ownership, and follow-mode bounds; Bash payloads are checked by bound-shell-lifetime.sh
 type: user
 ---
 
-Every shell command must be bounded to its operation — enforced by `bound-shell-lifetime.sh`.
+Keep every shell command bounded to its operation. Codex Bash payloads are checked by `bound-shell-lifetime.sh`. Use tracked command sessions for long-running work; never confuse the initial wait setting with a process deadline.
 
-## Timeout Tiers
+## Process deadlines and sessions
 
-- Lookups/status ≤60s · network/package ops ≤300s · builds/tests ≤600s; pass an explicit `timeout` on every Bash call sized to the tier
-- **The Bash tool `timeout` parameter is in MILLISECONDS** — 60s = `60000`, 300s = `300000`, 600s = `600000`. Passing a seconds value (e.g. `30`) means 30 ms and kills the command instantly with exit 143 "timed out after 0s". Never pass a raw seconds number
-- **600s (`600000`) is the Bash tool's hard maximum** — a command expected to exceed it must use run_in_background from the start (tracked, unbounded, notifies on exit)
-- **After a timeout kill, never retry with the same value** — jump to the next tier or switch to run_in_background; repeated same-timeout retries waste tokens
-- **After ANY timeout kill of a build or test, the ONLY allowed retry is run_in_background** — builds/tests already start at the top tier (600s), so there is no higher tier to jump to; never retry in the foreground, and never retry with a lower timeout (a command that outlived 600s will never finish in 300s)
-- **First containerized build/test of a session is a cold cache** — image pull + dependency download + full compile; size it at 600s or run_in_background from the start, never a lower tier
-- **Repeat runs scope to the failure** — after a partial pass, re-run only the failing package/module (`go test ./pkg/...`, `cargo test -p {crate}`), never the whole suite; never re-run a suite that already passed just to "check again"
+- Use an OS-level `timeout` deadline in seconds for shell commands: lookups/status ≤60s, network/package operations ≤300s, and builds/tests ≤600s. Never pass these seconds as `yield_time_ms`.
+- `exec_command`'s `yield_time_ms` controls how long the tool waits before returning. It does not stop the process; the tool accepts at most 30000 ms.
+- If `exec_command` returns a `session_id`, keep using that exact session. Poll it with `write_stdin` and a bounded wait; do not launch a duplicate command because the first call yielded.
+- Keep each blocking wait at or below 60000 ms. A wait timeout is not proof that the process ended; poll the same live session or inspect its authoritative output.
+- A command expected to exceed its normal tier should start in a tracked session from the beginning, with an OS-level deadline appropriate to the work. Keep its output and exit status available through the session.
+- After a process is killed for exceeding a deadline, never retry the unchanged command with the same deadline. For builds or tests, retry only the affected package/module in a tracked session with an appropriate longer deadline; do not repeat the broad suite.
+- The first containerized build or test may need extra time for image pulls, dependency downloads, and compilation; allow up to 600s or use a tracked session with a longer deadline.
+- After a partial test run, rerun only the failing package or module (for example, `go test ./pkg/...` or `cargo test -p {crate}`). Do not rerun a passing suite just to check it again.
 
-## Polling and Waiting
+## Polling and waiting
 
-- **Never poll for harness-tracked work** — subagents and background tasks deliver a task-notification on completion; a sentinel-file poll loop (`until [ -f *.done ]; do sleep N; done`) is forbidden — end the turn and let the notification resume it
-- **Polling external state must be bounded** — wrap the loop in `timeout {n}` or add an iteration cap; `while true`/`until` + `sleep` with no bound is forbidden
-- **No open-ended sleeps** — `sleep infinity` and any single sleep >600s are forbidden; for longer waits, end the turn or use a scheduler
+- Do not poll for harness-tracked work such as subagents or background tasks; wait for its completion notification instead. Sentinel-file polling loops are forbidden.
+- Bound external-state polling with an OS-level `timeout` or an iteration cap. Never use an unbounded `while true`/`until` loop with `sleep`.
+- Do not use open-ended sleeps or a single sleep longer than 600 seconds. For longer waits, end the turn or use a scheduler.
 
-## Detachment and Background Processes
+## Detachment and background processes
 
-- **No detachment** — `nohup`, `setsid`, `disown` escape both timeouts and task tracking; use run_in_background (tracked, notifies on exit, stoppable)
-- **`&` requires ownership** — capture `PID=$!` at launch or close with `wait`; stop every background shell as soon as its output is consumed
+- Do not detach work with `nohup`, `setsid`, or `disown`; use a tracked command session so output, exit status, and cancellation remain available.
+- If a shell command uses `&`, capture `PID=$!` and wait for it or otherwise retain ownership. Stop task-owned background processes when their output is no longer needed.
 
-## Follow Modes
+## Follow modes
 
-- **Follow modes are bounded** — `tail -f` / `watch` only inside `timeout {n}`; otherwise read the file once
+- Keep `tail -f` and `watch` inside an OS-level `timeout` with a duration in seconds. Otherwise, read the file or status once.
 
 ## Exemptions
 
-- Anything already under `timeout {n}`
-- Container-mediated payloads (container lifetime is governed by the Cleanup rules and `enforce-docker-rm.sh`)
+- A command already wrapped in an OS-level `timeout` has a hard process deadline.
+- Container-mediated payloads follow the cleanup rules and `enforce-docker-rm.sh` policy.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202611220002-git
+##@Version           :  202611261039-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -20,7 +20,7 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202611220002-git"
+VERSION="202611261039-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -euo pipefail
 
@@ -363,6 +363,7 @@ def violation(clean_tokens, original_tokens):
     if sub is None:
         return None
     args = rest[sub_idx + 1:]
+    pre = rest[:sub_idx]
 
     if sub == "clean":
         if has_force_flag(args) and not is_dry_run(args):
@@ -377,6 +378,8 @@ def violation(clean_tokens, original_tokens):
     if sub == "branch":
         for a in args:
             if a == "-D" or re.match(r"^-[a-zA-Z]*D[a-zA-Z]*$", a):
+                if has_abs_c_dir(pre):
+                    return None
                 return "git branch -D force-deletes a branch, possibly losing unmerged commits"
         return None
 
@@ -463,7 +466,7 @@ for sub_cmd in split_shell_commands(cmd):
     if reason:
         msg = (
             f"BLOCKED: history-rewriting/destructive git operation ({reason}).\n\n"
-            "git clean -f*, git rebase, git branch -D, git tag -d, git filter-repo,\n"
+            "git clean -f*, unscoped git branch -D, git rebase, git tag -d, git filter-repo,\n"
             "git filter-branch, git commit --amend, stash clear/pop/branch,\n"
             "and unscoped stash drop,\n"
             "git push --delete, git update-ref -d, git reflog expire, and git gc\n"
@@ -473,9 +476,10 @@ for sub_cmd in split_shell_commands(cmd):
             "local_system_zone.md's \"Still hard\" list, and its catch-all: \"any\n"
             "other command that discards commits, discards uncommitted work, or\n"
             "rewrites history\").\n\n"
-            "Allowed cleanup forms are exactly `git -C <dir> push --delete\n"
-            "<remote> <branch>` for one remote branch, and `git -C <dir> stash\n"
-            "drop stash@{n}` for one stash entry. `stash clear`, `stash pop`, and\n"
+            "After explicit user confirmation, scoped forms are `git -C <absolute-dir>\n"
+            "branch -D <branch>` for one branch, `git -C <absolute-dir> push --delete\n"
+            "<remote> <branch>` for one remote branch, and `git -C <absolute-dir>\n"
+            "stash drop stash@{n}` for one stash entry. `stash clear`, `stash pop`, and\n"
             "`stash branch` remain blocked. For every other blocked operation,\n"
             "ask the user to confirm and have them run it manually - this hook\n"
             "cannot grant a\n"

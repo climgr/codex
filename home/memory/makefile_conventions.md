@@ -8,7 +8,7 @@ type: user
 
 - **`.PHONY` is mandatory** — declare every non-file target; prevents collision with files of the same name
 - **Never hardcode `PROJECTNAME` or `PROJECTORG`** — always infer from git remote
-- **`VERSION` from `release.txt`** — never hardcode; see `~/.codex/memory/version_conventions.md`
+- **`VERSION` for local builds only** — explicit user-set `VERSION` environment value > non-empty `release.txt` > devel rule (short commit id, or `devel` outside a Git checkout); never hardcode. CI derives versions from the pushed tag/channel and never reads `release.txt` or invokes the Makefile. See `~/.codex/memory/version_conventions.md`.
 - **`@` prefix suppresses echo** — every recipe line that is not intentional debug output uses `@`
 - **`help` is always the first target** — `make` alone prints the help screen
 - **Never used in CI** — workflows run explicit commands with all env vars set; they do not call `make`
@@ -19,14 +19,18 @@ type: user
 ## Standard Variables (All Languages)
 
 ```makefile
-# Infer from git remote — NEVER hardcode org or project name
-PROJECTNAME := $(shell git remote get-url origin 2>/dev/null | \
-    sed -E 's|.*/([^/]+)(\.git)?$$|\1|' || basename "$$(pwd)")
-PROJECTORG  := $(shell git remote get-url origin 2>/dev/null | \
-    sed -E 's|.*/([^/]+)/[^/]+(\.git)?$$|\1|' || \
-    basename "$$(dirname "$$(pwd)")")
+# IDEA.md project variables first, then the git remote, then the directory path — NEVER hardcode
+PROJECTNAME := $(shell sed -n 's/^project_name:[[:space:]]*//p' IDEA.md 2>/dev/null | head -n1 | tr -d '[:space:]')
+ifeq ($(PROJECTNAME),)
+PROJECTNAME := $(shell git remote get-url origin 2>/dev/null | sed -E 's|.*/([^/]+)$$|\1|; s|\.git$$||' || basename "$$(pwd)")
+endif
+PROJECTORG := $(shell sed -n 's/^project_org:[[:space:]]*//p' IDEA.md 2>/dev/null | head -n1 | tr -d '[:space:]')
+ifeq ($(PROJECTORG),)
+PROJECTORG := $(shell git remote get-url origin 2>/dev/null | sed -E 's|.*/([^/]+)/[^/]+$$|\1|' || basename "$$(dirname "$$(pwd)")")
+endif
 
-VERSION       ?= $(shell cat release.txt 2>/dev/null || echo "devel")
+# Local builds only: VERSION env (user override, AI never sets it) > non-empty release.txt > devel rule
+VERSION       ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || echo devel; fi)
 BUILD_EPOCH   := $(shell date -u +%s)
 BUILD_DATE    := $(shell date -u -d @$(BUILD_EPOCH) +"%Y-%m-%dT%H:%M:%SZ")
 COMMIT_ID     := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo "N/A")
@@ -36,7 +40,7 @@ PLATFORMS     ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
 - `BUILD_EPOCH` is captured ONCE; `BUILD_DATE` (RFC 3339 UTC) is derived from it, never captured independently
 - `PLATFORMS` is space-separated (consumed by shell for-loops) across 8 OS/arch pairs: linux, darwin, windows, freebsd x amd64, arm64
-- `OFFICIAL_SITE` comes from `site.txt` (single line, URL only), else the env var, else empty — never inferred
+- `OFFICIAL_SITE` comes from `site.txt` (single line, URL only), else the env var, else empty — unset means unset; never inferred, invented, or replaced with an `example.com` value
 
 Use `:=` (immediate) for shell-computed values — evaluated once at parse time.
 Use `?=` for overridable variables — allows `make build VERSION=1.2.3-rc1` or `make docker PLATFORMS=linux/amd64`.
@@ -56,7 +60,9 @@ All projects define these targets (when applicable). All are `.PHONY`.
 | `dev` | Quick single-platform build into a temp dir for local testing |
 | `lint` | Linter/formatter check only (no test suite) |
 | `docker` | Build multi-arch Docker image locally (no push) |
-| `release` | Prepare release archives in `releases/` |
+| `release` | Prepare release archives in `releases/`; first prerequisite is `release-check` |
+| `release-check` | Internal helper, never a workflow entry point: fails with `ERROR:` on stderr and exit `78` unless `release.txt` contains a stable `X.Y.Z` version; devel IDs and prereleases come from CI, never `make release` |
+| `beta` | Tag the current clean `main` commit `YYYYMMDDHHMMSS-beta` and push the tag; CI builds and publishes the beta |
 | `clean` | Remove build output — never source, `.git`, or base images |
 
 ---
@@ -64,7 +70,7 @@ All projects define these targets (when applicable). All are `.PHONY`.
 ## `.PHONY` Declaration
 
 ```makefile
-.PHONY: help build test dev lint docker release clean
+.PHONY: help build test dev lint docker release release-check beta clean
 ```
 
 Declare all non-file targets together near the top of the Makefile (or immediately before each target group).
@@ -77,7 +83,7 @@ Declare all non-file targets together near the top of the Makefile (or immediate
 .PHONY: help
 help: ## Show this help message
 	@printf '\n\033[1;37m  %s v%s\033[0m\n\n' "$(PROJECTNAME)" "$(VERSION)"
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
+	@grep -E -- '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-38s\033[0m- %s\n", $$1, $$2}'
 	@printf '\n'
 ```
@@ -120,18 +126,25 @@ All build-time tool invocations run inside Docker — language files define the 
 # Shared pattern — each language substitutes its own image, cache vars, and mounts
 # ?= honors host env var override
 CACHE_DIR ?= $(HOME)/.cache/{lang}
-# resource limits, overridable
-DOCKER_MEM  ?= 4g
-DOCKER_CPUS ?= 2
+# Resource limits, overridable; CPU shares keep builds from starving other host work.
+DOCKER_MEM        ?= 4g
+DOCKER_CPUS       ?= 2
+DOCKER_CPU_SHARES ?= 256
+# Hard ceiling in seconds for one run, so a hung build cannot hold a container indefinitely.
+DOCKER_TIMEOUT    ?= 3600
 
-LANG_DOCKER := docker run --rm \
+# Skip the toolchain image's service health check for this one-shot build container.
+# timeout -k 30 bounds the run and makes the termination signal reach the container.
+LANG_DOCKER := timeout -k 30 $(DOCKER_TIMEOUT) docker run --rm --no-healthcheck \
     --name $(PROJECTNAME)-$$(tr -dc 'a-z0-9' </dev/urandom | head -c8) \
-    --memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) \
+    --memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) --cpu-shares=$(DOCKER_CPU_SHARES) \
     -v $(PWD):/app \
     -v $(CACHE_DIR):/root/.cache/{lang} \
     -w /app \
     {lang}:alpine
 ```
+
+**One container per Makefile target.** Run each target's full sequence (tidy, download, and every platform) in one `sh -c` container, never one container per step or platform. `docker buildx` uses the shared `multiarch-builder`, never a builder per project.
 
 ### Cache mount rules (apply to every toolchain container)
 

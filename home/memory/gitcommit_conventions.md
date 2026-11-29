@@ -8,7 +8,7 @@ Never hardcode the path to `gitcommit` (e.g., `/usr/local/bin/gitcommit`).
 
 **Why:** The binary may live in `~/.local/bin`, `/usr/bin`, or elsewhere depending on the machine. It's always in PATH, so just reference it as `gitcommit`.
 
-**How to apply:** In `{project_dir}/AGENTS.md`, documentation, or any instruction that references the gitcommit wrapper, write `gitcommit` without a path prefix.
+**How to apply:** In `{project_dir}/AGENTS.md`, substantive legacy `{project_dir}/CLAUDE.md`, documentation, or any instruction that references the gitcommit wrapper, write `gitcommit` without a path prefix.
 
 ---
 
@@ -30,9 +30,13 @@ Never hardcode the path to `gitcommit` (e.g., `/usr/local/bin/gitcommit`).
 
 Emoji map: ✨ feat · 🐛 fix · 📝 docs · 🎨 style · ♻️ refactor · ⚡ perf · ✅ test · 🔧 chore · 🔒 security · 🗑️ remove · 🚀 deploy · 📦 deps
 
-Write `{dir}/.git/COMMIT_MESS` from `git status --porcelain` + `git diff --stat` output — every changed file described; never write from memory. Re-read `COMMIT_MESS` and compare against the diff before committing — rewrite if anything is missing or wrong. Mechanically enforced by `enforce-commit-mess-coverage.sh`: `gitcommit --dir {dir} all` is blocked while any changed/untracked file in the tree lacks a `- path: change` bullet (a `- dir/: ...` bullet covers files beneath it) — especially relevant after long-running tasks, where the tree accumulates far more files than recent context remembers.
+Write `{dir}/.git/COMMIT_MESS` from `git status --porcelain` + `git diff --stat` output — every changed or untracked file described; never write from memory. Re-read `COMMIT_MESS` and compare against the diff before committing — rewrite if anything is missing or wrong. Mechanically enforced by `enforce-commit-mess-coverage.sh`: `gitcommit --dir {dir} all` is blocked while any changed/untracked file in the tree lacks a `- path: change` bullet (a `- dir/: ...` bullet covers files beneath it) — especially relevant after long-running tasks, where the tree accumulates far more files than recent context remembers.
+
+`gitcommit --dir {dir} spec` commits only Markdown spec files. Never pass `-m` or `--message`; write the message in `COMMIT_MESS`.
 
 **Never invent a third-party role label** (`operator decision`, `owner decision`, `admin approved`, etc.) to describe who made a change. Codex runs as the user's own agent, not a separate operator/service — there is no third party. State the fact plainly instead: "removed at the user's request," "user-deleted, not a regression," or just describe the change with no attribution clause at all when the reason is self-evident from context.
+
+Do not add AI attribution trailers to commit messages.
 
 ## Cadence
 
@@ -57,24 +61,41 @@ Write `{dir}/.git/COMMIT_MESS` from `git status --porcelain` + `git diff --stat`
 
 ## Who Commits
 
-**Only the main session runs `gitcommit`, raw `git commit`, or raw `git push`.** The only raw-push exception is the exact remote branch deletion form `git -C <dir> push --delete <remote> <branch>`; subagents never run it. Agents and subagents — including forked agents — never commit or push. The main session reviews the full diff, writes `COMMIT_MESS`, and invokes the commit. `no-subagent-commit.sh` blocks commit and push attempts made by subagents.
+**Only the main session runs `gitcommit`, raw `git commit`, or raw `git push`.** The only raw-push exception is the exact remote branch deletion form `git -C <dir> push --delete <remote> <branch>`; subagents never run it. Agents and subagents — including forked agents — never commit or push. The main session reviews the full diff, writes `COMMIT_MESS`, and invokes the commit. Codex does not expose subagent identity to `PreToolUse`, so the `SubagentStart` hook injects this rule as context and the primary session enforces it through task assignment and review.
 
 ## Push Behavior
 
 Normal push is immediate and irreversible. To skip: `touch .no_push` (confirm with user first). Remote branch deletion is the narrow raw-push exception and must use `git -C {dir} push --delete <remote> <branch>`. If a gitcommit push fails offline: run `gitcommit --dir {dir} push` later — do NOT recreate `COMMIT_MESS`.
 
+## TODO.AI.md Completion
+
+A committed TODO file must accurately describe unfinished work at the moment of the commit. Additions and removals belong in the same commit as the work they track.
+
+| Rule | Requirement |
+|------|-------------|
+| **Same commit** | Delete a completed item from `TODO.AI.md` in the change that completes it, before writing `COMMIT_MESS`. |
+| **Fail closed** | The removal lands only with a successful local commit. If a gate, hook, or commit fails, the task is not done: restore the item, fix the cause, and repeat. An offline push failure does not undo a successful commit or reopen its TODO item; push later as described above. |
+| **Partly done** | Rewrite a partly completed item to describe the remaining work; never delete it or leave it unchanged. |
+| **Already satisfied** | Remove an item found already satisfied in the commit that verifies it, and mention it in the commit message. |
+| **New work** | Add a newly discovered task in the commit that discovers it, or fix it immediately. |
+| **Removed, not marked** | Delete completed AI-owned TODO items; do not strike through or check them off. Mark human-owned `TODO.md` items done in place; never delete or empty them. |
+| **Before every commit** | Re-read `TODO.AI.md`, `TODO.md`, and `PLAN.AI.md` when present. Confirm nothing completed remains open, nothing is marked done without implementation, and nothing was removed without being completed. Review `git diff -- TODO.AI.md`. |
+| **Subagents** | Subagents never edit or commit TODO files; the primary session does so after reviewing the diff. |
+
+Commit sequence: implement the task; update its TODO item in the same change before writing `COMMIT_MESS`; run `gitcommit`; if the local commit fails, restore the item and retry after fixing the cause. If the local commit succeeds but the push is offline, leave the item removed and push later. The commit that deletes the last item uses the title `✅ all todo items have been completed ✅` and a body summarizing the completed work.
+
 ## Pre-Commit Gates
 
 **Sequence, every commit:**
 1. `git status --porcelain` + `git diff --stat` — see actual changes
-2. **Test gate** — `make test` (or language equivalent: `go test ./...`, `cargo test`, `pytest`, `npm test`; `script-collection` projects use `bash -n` plus the `script-lint` Agent instead; `spec-collection` projects have no runnable test — verify by re-reading the changed content) must pass — no exceptions, never skip to "save time"
-3. **Lint gate** — the `script-lint`/`go-lint`/`rust-lint` Agents (spawn via the Agent tool, never as a shell command — there is no CLI binary by that name) · `npm run lint` (Node/TS) · `ruff check` + `ruff format --check` (Python) · per-format linters for `packaging` projects (`~/.codex/memory/project_type_conventions.md` § Type: packaging). The three Agent-based linters classify each finding as NEW (on a line this session's own uncommitted changes touch) or pre-existing; only NEW findings block — a report ending `0 new issue(s) found` passes even with pre-existing findings listed, which still must be logged to `TODO.AI.md` before moving on. `npm run lint`/`ruff check` have no such split — any output from those still blocks.
+2. **Test gate** — `make test` (or language equivalent: `go test ./...`, `cargo test`, `pytest`, `npm test`; `script-collection` projects use `bash -n` plus ShellCheck through the test/lint gate wrapper; `spec-collection` projects have no runnable test — verify by re-reading the changed content) must pass — no exceptions, never skip to "save time"
+3. **Lint gate** — run the applicable linters directly in the primary session through the test/lint gate wrapper: ShellCheck for scripts, containerized `golangci-lint` for Go, Clippy for Rust, `npm run lint` (Node/TS), `ruff check` + `ruff format --check` (Python), and per-format linters for `packaging` projects (`~/.codex/memory/project_type_conventions.md` § Type: packaging). A lint-agent report does not satisfy this gate. Linter findings are evaluated from the actual command result; any reported lint error blocks until fixed or explicitly classified by the project's lint configuration.
 4. Write `{dir}/.git/COMMIT_MESS` from that output — every changed file described; never write from memory
 5. **Doc-sync line** — for whichever of `IDEA.md`/`README.md` actually exists at `{dir}`'s root, add a status line: `- IDEA.md: updated (<what changed in Business Logic>)` or `- IDEA.md: N/A — no user-facing change` (same for `README.md`) — required by `enforce-doc-sync.sh`
 6. Re-read `COMMIT_MESS` and compare against the diff — rewrite if anything is missing or wrong
 7. Run `gitcommit --dir {dir} all`
 
-**`TEST_LINT_GATE_OVERRIDE=1` escape hatch:** `enforce-test-lint-gate.sh` blocks `gitcommit` unless the test and lint gates ran and passed this session (via `test-lint-mark.sh`'s marker, or its `transcript_path` fallback). A confirmed upstream Codex bug (`anthropics/claude-code#6305`, open) means the marker sometimes never fires even for a genuinely passing run, and the fallback doesn't always see it either. If that happens: prefix the command, e.g. `TEST_LINT_GATE_OVERRIDE=1 gitcommit --dir {dir} all` — but only when the user's own message explicitly directs a bypass after confirming they already personally verified the test/lint run passed. Never set this on Codex's own initiative just because the gate blocked — "never auto-bypass a hook block" still applies; this is a user-authorized escape hatch, not a way around that rule.
+**Explicit test/lint bypass — `TEST_LINT_GATE_OVERRIDE=1`:** When the user's message explicitly directs skipping tests or linters (for example, "skip tests," "skip linters," or "just commit it"), prefix the command with `TEST_LINT_GATE_OVERRIDE=1 gitcommit --dir {dir} all`. This skips the test gate, lint gate, and staged-workflow validation (`enforce-test-lint-gate.sh`, `validate-workflows.sh`) for that commit. It does not skip command-shape enforcement, `COMMIT_MESS` coverage, doc-sync status lines, message format, history-rewrite restrictions, or signing through `gitcommit`. The user's plain statement is enough; do not require them to confirm they already ran the checks. Never set the prefix on Codex's own initiative just because a gate blocked. Use the generic `CODEX_HOOK_BYPASS=1` only when the user explicitly directs a general Bash-hook bypass.
 
 **Doc-sync gate (`enforce-doc-sync.sh`):** blocks `gitcommit --dir {dir} all` unless `{dir}/.git/COMMIT_MESS` carries an explicit status line for whichever of `IDEA.md`/`README.md` actually exists at `{dir}`'s root — a forced-acknowledgment gate, not a content-diff heuristic: it only checks a line is PRESENT, never that the claim is true. Accepted forms per file: `- IDEA.md: updated (<what changed in Business Logic>)` or `- IDEA.md: N/A — no user-facing change` (identically for `README.md`). Remember IDEA.md's own WHAT/HOW boundary — only Business Logic changes count as "updated"; a pure tooling/HOW change (e.g. a new hook, a build-script tweak) is legitimately `N/A`. A repo missing one or both files (script-collection/spec-collection projects, third-party forks) only needs to acknowledge whichever file is actually present — never both unconditionally. `DOC_SYNC_GATE_OVERRIDE=1` prefix (e.g. `DOC_SYNC_GATE_OVERRIDE=1 gitcommit --dir {dir} all`) bypasses the gate for that one call — same rule as `TEST_LINT_GATE_OVERRIDE=1`: user-directed only, never Codex's own initiative.
 

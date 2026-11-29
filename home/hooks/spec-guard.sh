@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202609031612-git
+##@Version           :  202611261416-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -10,13 +10,14 @@
 # @@Created          :  Monday, July 20, 2026 00:00 EDT
 # @@File             :  spec-guard.sh
 # @@Description      :  PreToolUse hook: block Edit/Write on project files until AI.md/SPEC.md was read this session
+# @@Changelog        :  20261126: Exempt AGENTS.override.md as a local instruction file.
 # @@Changelog        :  Wrapped two long BLOCKED message strings onto multiple lines to fix line-length violations.
 # @@TODO             :
 # @@Other            :  Gates only repos with AI.md/SPEC.md; project instruction files are optional; exempt: meta/spec, README/LICENSE, COMMIT_MESS, env, .no_push.
 # @@Resource         :  ~/.codex/memory/project_conventions.md
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC2034
-VERSION="202609031612-git"
+VERSION="202611261416-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 
 set -euo pipefail
@@ -47,7 +48,7 @@ case "$SPEC_GUARD_FILE_PATH" in
   */.git/* | */.codex/*) exit 0 ;;
 esac
 case "${SPEC_GUARD_FILE_PATH##*/}" in
-  AI.md | IDEA.md | SPEC.md | AGENTS.md | CLAUDE.md | TODO.AI.md | TODO.md | PLAN.AI.md | PLAN.md \
+  AI.md | IDEA.md | SPEC.md | AGENTS.md | AGENTS.override.md | CLAUDE.md | CLAUDE.local.md | TODO.AI.md | TODO.md | PLAN.AI.md | PLAN.md \
     | COMMIT_MESS | .env | app.env | default.env | .no_push | README.md | LICENSE.md)
     exit 0
     ;;

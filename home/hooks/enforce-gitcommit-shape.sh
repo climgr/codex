@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202609170001-git
+##@Version           :  202611261443-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -9,8 +9,8 @@
 # @@Copyright        :  Copyright: (c) 2026 Jason Hempstead, Casjays Developments
 # @@Created          :  Sunday, August 30, 2026 19:00 EDT
 # @@File             :  enforce-gitcommit-shape.sh
-# @@Description      :  PreToolUse Bash hook: blocks any commit-wrapper invocation not exactly `--dir <path> all` or the documented push-retry form (AGENTS.md's Commit Workflow).
-# @@Changelog        :  20261007: Scan shell -c commands behind common wrappers.
+# @@Description      :  PreToolUse Bash hook: blocks commit-wrapper invocations unless they use `--dir <absolute-path>` with `all`, `spec`, or `push` (AGENTS.md's Commit Workflow).
+# @@Changelog        :  20261126: Explain the absolute --dir requirement in the block message. Earlier: scan shell -c commands behind common wrappers.
 # @@TODO             :  None
 # @@Other              :  Does not apply to raw git commit/push (governed by zone-git-commit-push.sh instead); the commit wrapper has no zone exception anywhere.
 # @@Resource         :  AGENTS.md - Commit Workflow
@@ -20,7 +20,7 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202610070003-git"
+VERSION="202611261443-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -euo pipefail
 
@@ -324,18 +324,14 @@ for sub_cmd in split_shell_commands(cmd):
             continue
         args.append(tok)
 
-    # Documented push-retry form: `gitcommit push` (AGENTS.md Commit Workflow,
-    # "If push fails offline: run `gitcommit push` later").
-    if args == ["push"]:
-        continue
-
-    # Only valid invocation: gitcommit --dir <path> all
+    # Valid invocations: gitcommit --dir <path> all | spec | push.
+    # `spec` commits Markdown spec files; `push` retries an offline push.
     # {dir} must be an absolute path (AGENTS.md's Commit Workflow) — a
     # relative --dir value is a disallowed shape, not just a missing arg.
     if (
         len(args) == 3
         and args[0] == "--dir"
-        and args[2] == "all"
+        and args[2] in ("all", "spec", "push")
         and args[1]
         and args[1].startswith("/")
     ):
@@ -350,7 +346,10 @@ msg = (
     "BLOCKED: gitcommit invoked with a disallowed argument shape.\n\n"
     "The only valid invocations (AGENTS.md's Commit Workflow) are:\n"
     "  gitcommit --dir {project_dir} all\n"
-    "  gitcommit push   (push-retry form, after an offline push failure)\n\n"
+    "  gitcommit --dir {project_dir} spec   (Markdown spec files only)\n"
+    "  gitcommit --dir {project_dir} push   (push-retry after an offline failure)\n\n"
+    "{project_dir} must be an absolute path (starting with /); relative paths\n"
+    "and unexpanded placeholders such as <project> are rejected.\n\n"
     "Never use -m/--message or any other flag - gitcommit reads the commit\n"
     "message from .git/COMMIT_MESS, which must be written and re-read first.\n\n"
     "Violating command(s):\n"

@@ -1,6 +1,6 @@
 ---
 name: bootstrap-script
-description: Bootstrap a new or existing script-only project. Creates the main script, .editorconfig, .shellcheckrc (not fish), and standard project files (AI.md, IDEA.md, CLAUDE.md, .gitignore, README.md, LICENSE.md). No workflows, no toolchain, no Makefile. Auto-invoke when user asks to create/init a script project, install script, or setup script.
+description: Bootstrap a new or existing script-only project. Creates the main script, .editorconfig, .shellcheckrc (not fish), and standard project files (AI.md, IDEA.md, AGENTS.md, .gitignore, README.md, LICENSE.md). No workflows, no toolchain, no Makefile. Auto-invoke when user asks to create/init a script project, install script, or setup script.
 ---
 
 # Bootstrap a Script Project
@@ -9,7 +9,7 @@ Bootstrap a script-type project in `{project_dir}`. Script projects contain one 
 
 ## Step 1 — Resolve arguments
 
-Parse `the requested scope` as: `[shell] [script-name]`
+Parse the arguments supplied by the user as: `[shell] [script-name]`
 
 **Shell** (first arg, optional):
 - Accepted values: `sh`, `bash`, `zsh`, `fish`

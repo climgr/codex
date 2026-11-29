@@ -25,6 +25,10 @@ Never run anything directly on the host unless no lower option works. Always use
 - **Track what you start** — note the name/ID of every container or VM before starting it; guarantee it appears in the cleanup step of the same task.
 - Only remove resources created by the current project — never `docker system prune` or broad sweeps.
 - Identify resources by name/label/prefix before removing; if uncertain, list and ask.
+- **List by pattern, remove by exact name** — list only resources whose names start with `{project_name}-` (`docker ps -a --filter "name=^{project_name}-"`, `incus list "^{project_name}-"`); verify every listed name carries the prefix, then stop or delete one exact name at a time. Never remove by pattern, use `incus stop --all`, or delete from an unfiltered list.
+- **An exited container is a leak** — it skipped `--rm`; remove it by its exact name.
+- **Never touch shared Incus infrastructure** — images, profiles, networks, storage pools, projects, and custom volumes the test did not create.
+- **Test scripts clean up on every exit path** — register `trap cleanup EXIT INT TERM` before starting the first container or instance, and remove only recorded names for resources created by that script (containers, sidecars, networks, and volumes).
 
 ## Instance budget
 
@@ -33,7 +37,7 @@ The tier order above is unchanged; this caps how many of any tier a project
 may hold at once.
 
 - **At most 4 running at once per project** across VMs, Incus instances, and
-  detached containers (`CLAUDE_MAX_TEST_INSTANCES`, default 4). The shape is
+  detached containers (`CODEX_MAX_TEST_INSTANCES`, default 4). The shape is
   1-2 servers plus 2-3 clients, never a matrix.
 - **Never one instance per distro, per package, or per variant.** Test a
   representative one, or run variants one after another in a single reused
@@ -41,10 +45,12 @@ may hold at once.
 - **Never launch from a loop, `xargs`, `parallel`, or `seq`.** One instance
   per command, so the cap is checked on every launch.
 - **Over the cap needs the user's say-so.** Ask before raising
-  `CLAUDE_MAX_TEST_INSTANCES`; never raise it to get a task done.
+  `CODEX_MAX_TEST_INSTANCES`; never raise it to get a task done.
 - Mechanically enforced by `limit-test-instances.sh`, which counts instances
-  named `{project_name}-*` and fails open when no runtime answers. Subagent
-  fan-out is capped separately by `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` (4).
+  named `{project_name}-*` and fails open when no runtime answers. Agent
+  concurrency is capped separately at four spawned-agent threads per session
+  (excluding the primary thread) by
+  `[agents].max_concurrent_threads_per_session` in `home/config.toml`.
 
 ## Incus Instance Naming
 
@@ -71,6 +77,18 @@ Rules:
 - The instance name is the primary key for cleanup — record it immediately after launch
 - Never use generic names (`test`, `temp`, `dev`) that cannot be traced to a project
 - In Makefile targets: `SUFFIX=$$(tr -dc 'a-z0-9' </dev/urandom | head -c8)`
+- **Cap every Incus container at launch** — `-c limits.cpu=2 -c limits.memory=4GiB -c limits.cpu.priority=2`; the low CPU priority prevents tests from starving other host work
+- **Bound every `incus exec`** with `timeout {seconds}` so a hung command cannot hold the run
+
+## Virtual Machine Test Requirements
+
+Use a real VM only when a test needs its own kernel, firmware, hardware emulation, or a cold power cycle. A project may add an optional standalone `tests/virt.sh`; keep it separate from `tests/run_tests.sh`.
+
+- Supported hypervisors are Incus `--vm`, libvirt (`virsh`/`virt-install`), and VirtualBox (`VBoxManage`). Detect the available option and report exit `69` with a reason when none is usable or hardware virtualization is unavailable.
+- Use the `{project_name}-XXXX` name, clean up with a trap, and count the VM against the project instance budget.
+- Set CPU priority before the first test: libvirt uses `virsh schedinfo NAME --live --config cpu_shares=$VIRT_CPU_SHARES` (default `256`); VirtualBox uses `VBoxManage modifyvm NAME --vm-process-priority low`. Incus VM has no CPU priority setting; its configured caps are the limit.
+- Secure Boot is platform specific. `VIRT_SECUREBOOT=off` disables it: Incus needs `-c security.secureboot=false` and, for non-UEFI guests, `-c security.csm=true`. Libvirt and VirtualBox default to BIOS firmware.
+- Remove the VM and its storage when done: `incus delete --force NAME`; for libvirt, destroy if running then `virsh undefine NAME --remove-all-storage --nvram`; for VirtualBox, power off if running then `VBoxManage unregistervm NAME --delete`.
 
 ## Incus Network Isolation
 
@@ -143,7 +161,7 @@ If the image is not in the registry, do not build it inline — stop and tell th
 ## Docker Run Conventions
 
 - **`docker run` must use `--rm --name {project_name}-XXXX`** — every batch build/one-off/unit-test container must self-remove on exit AND carry a name for targeted cleanup. `XXXX` = random 8-char lowercase alphanumeric suffix (`$(tr -dc 'a-z0-9' </dev/urandom | head -c8)`; in Makefiles: `$$(tr -dc 'a-z0-9' </dev/urandom | head -c8)`). The random suffix makes concurrent runs collision-free, and `docker stop {project_name}-XXXX` / `docker ps --filter name={project_name}-` gives precise cleanup without broad sweeps. Never use `-it` for batch commands (breaks CI — no TTY); `-it` is only for interactive shells. **Exception:** a detached (`-d`/`--detach`) container in a multi-container integration test may omit `--rm` (see "Container / Instance Lifetime" above) — `--name` is still required.
-- **Resource limits on all toolchain containers** — always pass `--memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS)` where both vars default to `4g` and `2` respectively (overrideable per project or per machine). When many Codex instances each spawn multiple agents that each launch containers, the machine runs out of CPU/memory without per-container caps.
+- **Resource limits on all toolchain containers** — always pass `--memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS)` where both vars default to `4g` and `2` respectively (overrideable per project or per machine), plus `--cpu-shares=$(DOCKER_CPU_SHARES)` (default `256`), `--no-healthcheck`, and a `timeout -k 30 $(DOCKER_TIMEOUT)` prefix (default `3600` seconds). One container per Makefile target: run the whole sequence in one `sh -c`, never a container per step or platform. These caps prevent concurrent Codex sessions and agents from exhausting host resources.
 - **Go build cache must be project-scoped** — `GO_BUILD ?= $(HOME)/.cache/go-build/$(PROJECTNAME)`. The Go compile cache (`~/.cache/go-build`) is NOT safe for concurrent writes from separate `go` processes; a shared path across projects causes corruption and stalls. The module download cache (`GO_CACHE = ~/go/pkg/mod`) IS safe to share (Go uses file locking for writes). Rust's sccache and cargo registry are also safe to share; the Cargo target dir is NOT — scope it per project (`CARGO_TARGET ?= $(HOME)/.cache/cargo-target/$(PROJECTNAME)`).
 - **Dev images: rolling tags** — never pinned
 - **Target `linux/amd64` + `linux/arm64`** by default

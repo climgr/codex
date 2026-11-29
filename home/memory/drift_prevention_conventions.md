@@ -13,7 +13,7 @@ prior-session assumptions.
 
 1. Is this path inside `{project_dir}`?
 2. Does this project have its own version of this file (AI.md, AGENTS.md,
-   memory files)?
+   substantive CLAUDE.md, memory files)?
 3. Am I applying a rule from THIS project's files, not a global assumption?
 4. Is the working set still what the user defined — or have I quietly
    expanded it?
@@ -24,12 +24,12 @@ back in after a compaction.
 
 ## Post-Compaction Lazy Re-Verification
 
-Do not bulk re-read AGENTS.md/AI.md/SPEC.md after a compaction — that refills
+Do not bulk re-read AGENTS.md/CLAUDE.md/AI.md/SPEC.md after a compaction — that refills
 context immediately and can trigger another compaction (`post-compact.sh`
 deliberately does not inject the full files for this reason). Instead, treat
 every rule as needing re-verification lazily: before each edit, search for
-and read only the specific section of AGENTS.md/AI.md/SPEC.md relevant to
-that edit (`grep -n "^## "` or the file's own heading style to find it), the
+and read only the specific section of AGENTS.md/CLAUDE.md/AI.md/SPEC.md relevant to
+that edit (`grep -n -- "^## "` or the file's own heading style to find it), the
 same technique the `TODO.AI.md` PART-loading rule uses. Never assume a rule
 from before the compaction still holds without checking its source section
 first.
@@ -42,9 +42,9 @@ that path IS `{project_dir}` for this session.
 ## `/clear` Note
 
 `SessionStart` hooks (including `session-start.sh`'s project_dir context
-injection) are documented to fire on `/clear` but do not, due to a confirmed
-upstream Codex bug (`anthropics/claude-code#34072`, closed
-not-planned). This isn't a gap in practice: `{project_dir}` is already
+injection) are documented to fire on `/clear`, but in the current Codex
+runtime they have not fired reliably. This isn't a gap in practice:
+`{project_dir}` is already
 self-derived from `git rev-parse --show-toplevel`, falling back to `$PWD`
 when not in a git repo, not from the hook's injected text — so re-run the
 Session Start sync sequence yourself after any `/clear` using that same

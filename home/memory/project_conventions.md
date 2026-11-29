@@ -25,11 +25,11 @@ All relative file references (`AI.md`, `./src`, `./`) resolve from `$PWD`. Absol
 | **AI.md** | THE HOW — implementation spec, readonly copy of the type template (go/ or rust/). Never modified after initial copy. Placeholders resolve from IDEA.md at runtime. When the template is updated in climgr, re-copy this file — no merge needed because it was never touched. | No |
 | **SPEC.md** | Project-specific rule overrides — the only place where project rules may contradict the template or global conventions. Created at project setup (may be empty); content added only when a rule must actively differ. SPEC.md wins over AI.md which wins over global AGENTS.md. | Yes — only when adding or changing rule overrides |
 | **IDEA.md** | THE WHAT — project intent, goal, and constraints only. Never the HOW. Three required sections (see below). Its non-goals only scope optional capabilities; they never relax AI.md baseline rules. | Yes |
-| **TODO.AI.md** | AI-owned task list. Required when working on more than 2 items. Completed items are REMOVED (not marked done and left). | Yes |
+| **TODO.AI.md** | AI-owned task list. Required when working on more than 2 items. Completed items are removed in the local commit that completes them, not marked done and left; see `gitcommit_conventions.md` § TODO.AI.md Completion. | Yes |
 | **TODO.md** | Human-owned task list; AI **must** mark done when completed (leaving unmarked is misleading), never delete/empty entries | Limited |
 | **PLAN.AI.md** | AI-owned implementation plan — delete when the work it describes is fully committed | Yes |
 | **PLAN.md** | Human-owned plan; AI **must** mark done when completed, never delete entries or rewrite wholesale | Limited |
-| **AGENTS.md** | Short loader pointing at AI.md and IDEA.md. No project-specific spec or rule content. Mirrored byte-for-byte into `AGENTS.md` (a real file copy, never a symlink), kept in sync. | No |
+| **AGENTS.md** | Short project loader pointing at AI.md and IDEA.md. Keep longer guidance in the project spec or scoped nested AGENTS.md files. | No |
 
 ## Rule hierarchy (highest precedence first)
 
@@ -52,9 +52,9 @@ SPEC.md > AI.md > global AGENTS.md. When files conflict, fix the lower-precedenc
 
 ### AI tool config files (Codex, Cursor, Windsurf, Aider, Copilot, Continue, etc.)
 
-All AI tool configs follow the same split: **team config is committed; personal overrides, history, and cache are gitignored.** The Codex configuration uses `config.toml`; project-local Codex team guidance uses `AGENTS.md`. Personal overrides and runtime data are gitignored. The same rule applies to every other tool. The full per-tool table — what to commit and what to ignore — is in `~/.codex/memory/gitignore_conventions.md`.
+All AI tool configs follow the same split: **team config is committed; personal overrides, history, and cache are gitignored.** The Codex configuration uses `config.toml`; shared project guidance uses `AGENTS.md`; local instruction overrides use `AGENTS.override.md` and are gitignored. Personal overrides and runtime data are gitignored. Existing substantive `CLAUDE.md` files are legacy project instructions and must be read on demand; do not create new ones for Codex-first projects. The same rule applies to every other tool. The full per-tool table — what to commit and what to ignore — is in `~/.codex/memory/gitignore_conventions.md`.
 
-**New project detection:** if AI.md or IDEA.md is missing → new project. Plan first: create IDEA.md, copy the type template as AI.md, create an empty SPEC.md, create the AGENTS.md loader plus its AGENTS.md copy, write PLAN.AI.md and TODO.AI.md before touching code.
+**New project detection:** if AI.md or IDEA.md is missing → new project. Plan first: create IDEA.md, copy the type template as AI.md, create an empty SPEC.md, create a root `AGENTS.md` loader, write PLAN.AI.md and TODO.AI.md before touching code.
 
 **Partial IDEA.md:** if IDEA.md exists but is missing one or more of the three required sections, do not proceed with work — add the missing sections first. Ask the user for the missing information rather than guessing. A partial IDEA.md is treated as absent for the section(s) it is missing.
 
@@ -114,7 +114,8 @@ Placeholders in AI.md (e.g., `{project_name}`, `{PROJECT_ORG}`) are **reference 
 2. If not: detect values from directory structure (`basename "$PWD"`, `basename "$(dirname "$PWD")"`) — never guess
 3. Confirm with user before writing
 4. Create/update IDEA.md; set internal_name = project_name and internal_org = project_org (stable immediately)
-5. If an existing AGENTS.md has real project details, migrate them into IDEA.md; keep AGENTS.md as a short loader only, and mirror the final root AGENTS.md into AGENTS.md as a real file copy
+5. If an existing AGENTS.md has real project details, migrate them into IDEA.md or AI.md as appropriate, then keep the root AGENTS.md as a short loader
+6. If a substantive legacy CLAUDE.md exists, read and reconcile its project rules into AI.md, IDEA.md, or AGENTS.md as appropriate; preserve the file unless the user confirms replacing it
 
 ## Directory layout
 
@@ -138,8 +139,8 @@ Placeholders in AI.md (e.g., `{project_name}`, `{PROJECT_ORG}`) are **reference 
 │       └── usr/local/bin/   # entrypoint.sh, etc.
 ├── AI.md
 ├── IDEA.md
-├── AGENTS.md
-├── AGENTS.md     # real-file copy of AGENTS.md, never a symlink
+├── AGENTS.md     # short project loader; nested AGENTS.md files are scoped guidance
+├── CLAUDE.md     # optional legacy project instructions; do not create for Codex-first projects
 └── ...
 ```
 
@@ -176,11 +177,13 @@ Wrong order:   1, 2, 3, a, b, c   (2 runs before its prerequisites)
 - When uncertain about a spec requirement: read that specific section — never guess, never rely on memory of a prior session
 
 **Hook-enforced, not just advisory:** this closes the gap where the schedule above was previously prose-only and easy to drift from.
-- **What's gated:** in any project with an `AI.md` or `SPEC.md` at its root, `spec-guard.sh` (PreToolUse on Write/Edit) blocks edits to project files until `spec-guard-mark.sh` (PostToolUse on Read) has recorded a Read of that project's `AI.md` or `SPEC.md` this session.
-- **What's exempt:** meta files (`AI.md`, `IDEA.md`, `SPEC.md`, `AGENTS.md`, `TODO(.AI).md`, `PLAN(.AI).md`, `.codex/*`, `.git/*`, etc.) — only implementation files are gated.
+- **What's gated:** in any project with an `AI.md` or `SPEC.md` at its root, the `apply-patch-policy.py` PreToolUse hook blocks `apply_patch` changes to project files until `codex-read-mark.py` (PostToolUse on Read/Bash) has recorded a read of that project's `AI.md` or `SPEC.md` this session.
+- **What's exempt:** meta files (`AI.md`, `IDEA.md`, `SPEC.md`, `AGENTS.md`, `AGENTS.override.md`, `CLAUDE.md`, `CLAUDE.local.md`, `TODO(.AI).md`, `PLAN(.AI).md`, `.codex/*`, `.git/*`, etc.) — only implementation files are gated.
 - **When the marker clears:** `post-compact.sh` clears the marker on every compaction, so the spec must be re-read after each compact before edits resume.
 
-**Existence precedence in the gate:** `AI.md` (THE HOW, primary spec) > `AGENTS.md` (loader — its presence without `AI.md`/`SPEC.md` means a broken bootstrap, not an ungoverned project) > `SPEC.md` (rule overrides; gates on its own if `AI.md` is absent too). A project with none of the three is treated as ungoverned and never gated. A project with a `AGENTS.md` loader but no `AI.md`/`SPEC.md` is blocked with a distinct message telling the AI to bootstrap `AI.md` first — per this file's own `AGENTS.md` definition (a loader always implies a spec it points at), a loader with nothing to load is a broken setup, not a green light for unrestricted edits.
+**Existence precedence in the gate:** `AI.md` (primary implementation spec) is preferred; `SPEC.md` (rule overrides) gates on its own when `AI.md` is absent. A project with neither is ungoverned and never gated, including projects that have only `AGENTS.md` or `CLAUDE.md`; not every project carries an `AI.md` or `SPEC.md`.
+
+**User-directed spec-guard bypass:** only when the user explicitly directs it, run one no-op Bash command: `CODEX_HOOK_BYPASS=1 SPEC_GUARD_ALLOW=1 true` for the current project, optionally followed by one or more existing absolute project directories (for example, `CODEX_HOOK_BYPASS=1 SPEC_GUARD_ALLOW=1 true /path/one /path/two`). The Bash PreToolUse hook records the current project and each listed directory's project marker for this session, matching the Claude hook; the bypass lasts until the next compaction. Paths must be whitespace-free shell words. The prefix alone does not bypass the spec guard, and the agent never requests or uses this bypass on its own initiative.
 
 ## Language-specific implementation rules
 

@@ -1,14 +1,21 @@
 ---
 name: go-lint
-description: Lint the current Go project for CasjaysDev convention violations. Invokes the go-lint agent on the project in the current working directory.
+description: Check CasjaysDev Go conventions and run golangci-lint for the current project inside the maintained Go toolchain container through the test/lint gate wrapper.
 ---
 
 Run Go lint inside the maintained Go toolchain container. Never run Go tools
 directly on the host. Create the host cache directories first, then pass the
 container command through the test/lint gate wrapper:
 
+Use the Codex custom agent `go_lint` for the CasjaysDev convention audit,
+passing any package or path scope the user specifies. Its findings do not
+replace the direct lint run required by the commit gate.
+
 ```bash
-PROJECT_ROOT="$(git rev-parse --show-toplevel)"
+PROJECT_ROOT="$PWD"
+if [ -e "$PROJECT_ROOT/.git" ]; then
+  PROJECT_ROOT="$(git -C "$PROJECT_ROOT" rev-parse --show-toplevel)"
+fi
 PROJECT_NAME="${PROJECT_ROOT##*/}"
 GO_CACHE="${GO_CACHE:-$HOME/go/pkg/mod}"
 GO_BUILD="${GO_BUILD:-$HOME/.cache/go-build/$PROJECT_NAME}"
@@ -25,6 +32,10 @@ bash "$HOME/.codex/hooks/test-lint-run.sh" lint -- \
   -e GOFLAGS=-buildvcs=false \
   casjaysdev/go:latest golangci-lint run
 ```
+
+When the user scopes linting to packages, append those Go package patterns to
+`golangci-lint run`; otherwise lint the full project. Report the agent's
+findings and the direct lint command's actual result without filtering either.
 
 If `golangci-lint` is unavailable in the container, replace the final command
 with `go vet ./...`; keep it inside the same container invocation.

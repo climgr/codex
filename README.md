@@ -8,7 +8,9 @@ Codex user configuration maintained by the `climgr` organization. `install.sh` d
 |------|---------|
 | `home/AGENTS.md` | Global Codex instructions |
 | `home/config.toml` | User-level Codex settings |
-| `home/hooks.json`, `home/hooks/` | Lifecycle hook wiring and scripts; the test/lint runner reapplies Bash PreToolUse policies to its child command; `CODEX_HOOK_BYPASS=1 <command>` skips the read-drift, test/lint, doc-sync, and workflow-validation hooks while unknown hooks remain enforced |
+| `home/rules/*.rules` | User-level command execution policies |
+| `home/hooks.json`, `home/hooks/` | Lifecycle hook wiring and scripts; policies block host toolchain use, recognize allowed AGENTS/documentation/config files, and detect credentialed URLs in Markdown; staged GitHub/Gitea/Forgejo workflows are checked for full action pins and CI policy, with `act --list` only for GitHub (`TEST_LINT_GATE_OVERRIDE=1` is user-directed); spec-collection repos without a readable root Markdown spec are exempt from the session re-read gate; `gitcommit` accepts absolute `--dir` forms `all`, `spec`, and `push`; the spec-guard bypass uses `CODEX_HOOK_BYPASS=1 SPEC_GUARD_ALLOW=1 true [absolute/project/path]`; `CODEX_HOOK_BYPASS=1 <command>` skips the read-drift, test/lint, doc-sync, and workflow-validation hooks while unknown hooks remain enforced |
+| `home/hooks/limit-test-instances.sh` | Enforces the per-project cap on running VMs, Incus instances, and detached containers |
 | `home/hooks/classify-test-lint.py` | Classifies common test, build, type-check, and lint commands directly or inside containers/VMs |
 | `home/pretool-hook-result.py` | Converts hook denials to Codex responses and applies the explicit Bash hook bypass only to its allowlisted hooks |
 | `home/agents/` | Custom agent TOML definitions |

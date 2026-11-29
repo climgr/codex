@@ -199,7 +199,7 @@ Always set on every HTTP response from a web-facing service:
 
 ### Passwords
 
-- Hash with **Argon2id** — never bcrypt, never MD5/SHA-* alone
+- Hash with **Argon2id** — never create a new bcrypt hash; verify legacy bcrypt hashes, then rehash them with Argon2id; never use MD5/SHA-* alone
 - Never store plaintext passwords
 - Never log passwords or raw tokens — hash with SHA-256 before logging if the event must be recorded
 

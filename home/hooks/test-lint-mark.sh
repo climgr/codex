@@ -94,9 +94,9 @@ printf '%s' "$TEST_LINT_MARK_CMD" | grep -qE -- "$TEST_LINT_MARK_TEST_RE" \
   && TEST_LINT_MARK_IS_TEST=1
 printf '%s' "$TEST_LINT_MARK_CMD" | grep -qE -- '\b(bash|sh)[[:space:]]+-n\b' \
   && TEST_LINT_MARK_IS_BASHN=1
-# Lint gates: script-lint/go-lint/rust-lint agents (shell/Go/Rust), `npm run
-# lint` (node_typescript_conventions.md's Node/TS gate, `npx eslint` as its
-# direct form), `ruff check` / `ruff format --check` (python_conventions.md's
+# Lint gates: direct ShellCheck (scripts), containerized golangci-lint/Go vet
+# (Go), Clippy (Rust), `npm run lint` / `npx eslint` (Node/TS), and
+# `ruff check` / `ruff format --check` (python_conventions.md's
 # Python gate), `make check` (climgr/android's APPLICATION.md gate —
 # compile + ktlint/detekt lint + JVM unit tests in one Docker-run command;
 # ktlint/detekt are never invoked directly on the host, so there is no

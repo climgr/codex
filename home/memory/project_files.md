@@ -35,12 +35,15 @@ The only exception: report-only files created by AI itself during the current se
 | `SECURITY.md` in root | Belongs in `.github/` (allowed there) |
 | `PULL_REQUEST_TEMPLATE.md` in root | Belongs in `.github/` (allowed there) |
 | `Dockerfile` in root | Belongs in `docker/Dockerfile`. **Exception:** `{project_dir}/Dockerfile*` (e.g. `Dockerfile`, `Dockerfile.build`, `Dockerfile.10-dev`) is allowed at root when the repo has no language-project manifest at root (no `go.mod`, `package.json`, `Cargo.toml`, etc.) — such a repo has no `docker/` convention to conflict with, since the whole repo IS the Docker build context. This holds for any repo shaped that way, not a fixed list of names |
-| `docker-compose.yml` in root | Belongs in `docker/docker-compose.yml`. **Exception:** `{project_dir}/*compose*.y?ml` (e.g. `docker-compose.yml`, `docker-compose.yaml`, `compose.yml`) is allowed at root under the same no-language-manifest exception as `Dockerfile*` above |
+| `compose.yml` in root | Belongs in `docker/compose.yml`. **Exception:** `{project_dir}/*compose*.y?ml` (e.g. `compose.yml`, `compose.dev.yml`) is allowed at root under the same no-language-manifest exception as `Dockerfile*` above |
 | `*.example.*`, `*.sample.*` | No example files — defaults are embedded in the binary. **Exception:** `.env.example`, `.env.sample`, `app.env.example`, `app.env.sample`, `default.env.example`, `default.env.sample` are allowed — they are safe templates for users to copy |
 | `server.yml`, `cli.yml` | Config files are runtime-generated, never in repo |
 | `.env`, `app.env`, `default.env` | Never committed — must always be in `.gitignore`. Use `.env.example` / `.env.sample` variants for committed templates |
+| `AGENTS.override.md` | Personal Codex instruction override — gitignored, never committed |
 | `.codex/config.toml` | Personal Codex overrides — gitignored, never committed |
 | `.codex/backups/`, `.codex/cache/`, `.codex/file-history/`, `.codex/history.jsonl`, `.codex/projects/`, `.codex/statsFile`, `.codex/*.lock` | Codex runtime files — gitignored, never committed |
+| `.claude/settings.local.json`, `CLAUDE.local.md` | Legacy Claude Code personal overrides — gitignored, never committed |
+| `.claude/backups/`, `.claude/cache/`, `.claude/file-history/`, `.claude/history.jsonl`, `.claude/.credentials.json`, `.claude/projects/`, `.claude/statsFile`, `.claude/*.lock` | Legacy Claude Code runtime files — gitignored, never committed |
 | `.cursor/settings.json` | Personal Cursor settings — gitignored, never committed |
 | `.windsurf/settings.json` | Personal Windsurf settings — gitignored, never committed |
 | `.aider.chat.history.md`, `.aider.input.history`, `.aider.llm.history` | Aider personal history — gitignored, never committed |
@@ -118,14 +121,16 @@ This table covers files Codex actively manages and files with non-obvious placem
 | File / Dir | Category | Required | Purpose |
 |------------|----------|:--------:|---------|
 | `AI.md` | Spec | ✓ | Project specification (THE HOW) — readonly template copy |
-| `IDEA.md` | Spec | ✓ | Project description, variables, business logic (THE WHAT) |
+| `IDEA.md` | Spec | ✓ | Project description, variables, business logic (THE WHAT) — non-goals only scope optional capabilities; they never relax `AI.md` baseline rules |
 | `SPEC.md` | Spec | | Project-specific rule overrides — only add content when a rule must contradict the template or global default |
 | `AGENTS.md` | Spec | ✓ | Short loader — points at `AI.md` and `IDEA.md` |
+| `CLAUDE.md` | Spec | | Legacy project instructions — Codex does not load it automatically; read substantive content when present and keep it alongside `AGENTS.md` |
+| `AGENTS.override.md` | AI tool | | Personal local instructions that override shared project guidance — gitignored |
 | `README.md` | Docs | ✓ | Public documentation |
 | `LICENSE.md` | Docs | ✓ | Project license + third-party attributions — not required under `~/Projects/local/system/**` (see `local_system_zone.md`) |
 | `CHANGELOG.md` | Docs | | Release history — allowed at any path (root, `.github/`, etc.) |
 | `Makefile` | Build | ✓ | Build entrypoint |
-| `release.txt` | Version | | Canonical version string |
+| `release.txt` | Version | | Optional local-build version source of truth; CI derives versions independently |
 | `version.txt` | Version | | Alias for `release.txt` — some projects use this name |
 | `site.txt` | Meta | | Official site/homepage URL |
 | `PLAN.md` | Planning | | Human-owned project plan |
@@ -136,10 +141,19 @@ This table covers files Codex actively manages and files with non-obvious placem
 | `.gitattributes` | VCS | | Git attribute overrides (line endings, diff drivers, linguist hints) |
 | `.github/` | VCS | | GitHub-specific files (workflows, issue/PR templates, etc.) |
 | `.codex/config.toml` | AI tool | | Project-level Codex configuration |
+| `.claude/` | AI tool | | Legacy Claude Code project config, where still used: shared `settings.json`, `CLAUDE.md`, `commands/`, `agents/`, `hooks/`, and `plans/` may be committed; ignore personal settings and runtime data, and do not create it for Codex-first projects |
 | `.aider.conf.yml` | AI tool | | Aider config — committed |
 | `.aiderignore` | AI tool | | Aider ignore rules — committed |
 | `.cursorrules` | AI tool | | Cursor rules — committed |
 | `.editorconfig` | Tool config | | Editor formatting rules — settings must match the project's existing style |
+| `.dockerignore` | Tool config | ✓ | Docker ignore rules |
+| `Jenkinsfile` | CI/CD | ✓ | Jenkins pipeline — required on every project |
+| `.gitlab-ci.yml` | CI/CD | ✓ | GitLab CI pipeline — required on every project |
+| `renovate.json` | CI/CD | ✓ | Renovate config covering every ecosystem the project uses |
+| `.trivyignore` | CI/CD | | Trivy ignore list — one finding per line, each with a comment naming the reviewed reason |
+| `mkdocs.yml` | Docs | ✓ | MkDocs configuration |
+| `.readthedocs.yaml` | Docs | ✓ | ReadTheDocs configuration |
+| `.github/trufflehog-exclude.txt` | CI/CD | | Committed truffleHog exclude list — one regex per line, no comments, only files the project does not author (lockfiles, `AI.md`); no root truffleHog config — the allowlist is the inline `trufflehog:ignore` comment |
 | `.no_push` | Flag file | | Signals `gitcommit` to commit locally without pushing — gitignored, never committed |
 | `.no_git` | Flag file | | Signals tooling to skip git operations entirely — gitignored, never committed |
 | `.installed` | Flag file | | Marks a project as installed on this machine — gitignored, never committed |
@@ -176,7 +190,7 @@ This table covers files Codex actively manages and files with non-obvious placem
 
 ---
 
-## 🐳 Docker                ← only if docker/docker-compose.yml exists
+## 🐳 Docker                ← only if docker/compose.yml exists
 
 {docker compose up / pull instructions; image name; env var overrides}
 
@@ -219,7 +233,7 @@ This table covers files Codex actively manages and files with non-obvious placem
 - Description paragraph immediately follows the H1 — no section header wrapping it
 - Official site line is present only when `site.txt` exists at the project root; read it and use the URL verbatim
 - `## Install` (or equivalent production section) comes **before** `## Development` — always
-- Conditional sections (`Docker`, `Client CLI`, `Agent`) are included only when the project actually ships that component; detect by checking for `docker/docker-compose.yml` (Docker section) and `docker/Dockerfile` (Docker build subsection); omit entirely if not applicable
+- Conditional sections (`Docker`, `Client CLI`, `Agent`) are included only when the project actually ships that component; detect by checking for `docker/compose.yml` (Docker section) and `docker/Dockerfile` (Docker build subsection); omit entirely if not applicable
 - `## Development` is always the last substantive section, immediately before `## License`
 - `## License` is always the final section — omitted entirely under `~/Projects/local/system/**`, where `LICENSE.md` is not required (see `local_system_zone.md`)
 - Emojis in section headers are appropriate and encouraged; keep them consistent within a file
@@ -251,7 +265,7 @@ Badges appear at the top of the README, immediately after the H1 title and descr
 
 - **Go projects** — inspect the Makefile for GOOS/GOARCH loops or explicit platform targets. Default is 8 platforms (see `go_conventions.md`): linux/darwin/windows/freebsd × amd64/arm64.
 - **Rust projects** — inspect the Makefile for target triples. Default platforms are in `rust_conventions.md`.
-- If in doubt, run `grep -E 'GOOS|GOARCH|target.*triple|linux|darwin|windows|freebsd' Makefile` and document what you find.
+- If in doubt, run `grep -E -- 'GOOS|GOARCH|target.*triple|linux|darwin|windows|freebsd' Makefile` and document what you find.
 
 **Required install section structure:**
 

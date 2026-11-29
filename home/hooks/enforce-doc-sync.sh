@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202610070001-git
+##@Version           :  202611261040-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -20,7 +20,7 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202610070003-git"
+VERSION="202611261040-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -euo pipefail
 
@@ -248,9 +248,9 @@ def status_line_present(mess_text, filename):
     # Accepted forms:
     #   - IDEA.md: updated (added X to Business Logic)
     #   - IDEA.md: N/A - no user-facing change
-    # Presence-only check - it never verifies the claim is true, same trust
-    # model as enforce-commit-mess-coverage.sh's per-file `- path:` bullets.
-    pattern = r"^\s*-\s*`?" + re.escape(filename) + r"`?\s*:\s*\S"
+    # The status text must begin with `updated` or `N/A`, so an ordinary
+    # per-file change bullet cannot satisfy this separate acknowledgement.
+    pattern = r"^\s*-\s*`?" + re.escape(filename) + r"`?\s*:\s*(?:updated|N/A)\b"
     for line in mess_text.split("\n"):
         if re.match(pattern, line):
             return True

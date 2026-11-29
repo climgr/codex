@@ -1,20 +1,44 @@
 # Codex Global Instructions
 
+## Session Start
+
+If `{project_dir}/.git` does not exist, do not run any Git operation. Otherwise,
+inspect `git status --porcelain` before editing. Preserve existing work; never
+stash, pull, or pop automatically. When the user requests a remote sync, require
+a clean working tree and use a fast-forward-only pull. Stop and report if the
+tree is dirty, the branch has diverged, or a conflict occurs.
+
 ## Memory
 
 Read `~/.codex/memory/MEMORY.md` at the start of a session. Load only the
 referenced files relevant to the task. Finish the current file or section
 before following references. Load provider-specific conventions only after
 identifying the repository's remote provider.
+For files over roughly 500 lines, locate headings first and read only the
+relevant section. Avoid speculative reads; inspect only files needed for the
+current task.
+For referenced memory files over roughly 400 lines, locate `## ` headings and
+read only the relevant section; do not read the whole file for a single-topic
+question.
+
+## Compaction
+
+Carry forward the user's goal, changed files, commands run, failures, decisions,
+unresolved issues, and next action. Drop stale exploration, repeated logs, and
+unrelated discussion. Resume the active task from the compacted context; before
+editing, re-check only the relevant instruction or spec section.
 
 ## Project instructions
 
-The repository's `AGENTS.md` and any authoritative `AI.md`, `IDEA.md`, or
-`SPEC.md` take precedence over these global defaults. For this configuration,
-the project's `AI.md` and `IDEA.md` are authoritative.
+The repository's `AGENTS.md`, any substantive `CLAUDE.md`, and authoritative
+`AI.md`, `IDEA.md`, or `SPEC.md` take precedence over these global defaults.
+Read `CLAUDE.md` on demand if Codex has not loaded it; if it is a loader, follow
+its references. For this configuration, the project's `AI.md` and `IDEA.md`
+are authoritative.
 
 Resolve `{project_dir}` as `git rev-parse --show-toplevel` inside a Git
-repository, otherwise as the session's starting directory. Keep source and
+repository, otherwise as the session's starting directory. Treat `$PWD` as the
+current working directory and resolve relative paths from it. Keep source and
 documentation changes inside the project unless the user explicitly names
 another path. Runtime data, test output, build products, VM/cloud images, seed
 files, overlay disks, SSH keys, and logs are execution artifacts, not project
@@ -23,6 +47,15 @@ files: put them in a project-scoped OS temp directory following
 artifacts, and remove temporary artifacts when the task is complete. Never
 modify host configuration, another repository, or global tool configuration
 as a workaround for a project problem.
+Before running any Git operation, confirm `{project_dir}/.git` exists; if it
+does not, do not run Git commands in that project.
+Follow `~/.codex/memory/path_resolution_conventions.md` for provider and project
+path inference, and `drift_prevention_conventions.md` to check project scope and
+re-verify relevant instructions after compaction.
+For projects under `~/Projects/local/system/**`, follow
+`~/.codex/memory/local_system_zone.md`: a specific external path or repository
+may be accessed under its recorded project-local grant. Never infer a grant;
+the rule against changes as a workaround for project problems remains in force.
 
 ## Communication
 
@@ -32,23 +65,60 @@ instead of treating them as commands. Check project documentation before
 asking about information it may already contain. Do not guess about business
 logic or product behavior.
 
+Load `tool_conventions.md` and the matching language convention from
+`~/.codex/memory/` only when relevant. For non-trivial UI work, follow
+`ui_ux_conventions.md` and use the designer agent.
+Follow `~/.codex/memory/security_conventions.md` for safety gates and
+destructive operations, and `~/.codex/memory/shell_lifetime_conventions.md` to
+bound shell commands.
+
+Use web research when facts may have changed or the task requires authoritative
+documentation. Prefer installed tools for structured data and provider CLIs for
+provider operations. Follow `tool_conventions.md` for exact command rules.
+
+For forks, pull requests, or fixes to third-party projects, follow
+`~/.codex/memory/external_contributions.md`: detect ownership carefully, use
+upstream conventions, keep diffs task-scoped, and never create this project's
+spec or tracking files in the upstream tree.
+
 ## Working agreements
 
 - Read the current file before editing it; make targeted changes that match
   the surrounding style and project conventions.
+- If an edit fails because its expected text no longer matches, re-read the
+  affected slice once before retrying; do not repeat the same failed edit.
+- Do not reread files after editing; re-read `.git/COMMIT_MESS` once before
+  `gitcommit` to verify it matches the diff.
+- Use absolute paths with `cd` in scripts, Makefiles, CI steps, and shell tool
+  calls. Create parent directories before writing, using the language's normal
+  API or `mkdir -p` in shell.
+- Use spaces for indentation (2 spaces by default, 4 for Python and Rust); use
+  tabs only where the file format requires them, such as Makefile recipes and
+  Go source formatted by `gofmt`.
+- Follow established standards such as POSIX exit codes, HTTP status codes,
+  RFCs, semantic versioning, and ISO 8601; do not invent wire protocols. Load
+  `~/.codex/memory/standards_reference.md` when the relevant standard needs
+  detail.
 - Keep the working set scoped to files the user named. Explain before
   expanding it, except for required paired documentation or spelling fixes in
   files already being edited.
 - Search for reusable code, constants, components, and configuration before
   creating new ones.
+- When changing a pattern or identifier, search the defined working set before
+  and after the edit. Resolve every remaining match or document it as an
+  intentional exception before preparing a commit.
 - Create complete implementations. Do not leave stubs, TODO/FIXME/HACK
   comments, or commented-out code in committed code.
-- Put comments above the code they describe. Do not add comments to JSON,
-  environment files, CSV/TSV, or other pure data formats.
+- Put comments above the code they describe; keep each single-line comment at
+  or below 180 characters. Do not add comments to JSON, environment files,
+  CSV/TSV, or other pure data formats.
 - Text files end with exactly one newline. Follow language and project
   formatters rather than imposing a generic style.
 - Preserve user changes. Never use destructive cleanup, history rewriting, or
   force pushes without explicit user direction.
+- Do not leave a finding only in chat. Fix it before moving on or record it in
+  `TODO.AI.md`; create that file if needed. For an explicit audit with more
+  than five findings, also use `AUDIT.AI.md` as required by the audit skill.
 - When the user explicitly directs a hook bypass, prefix the one Bash command
   with `CODEX_HOOK_BYPASS=1`. This skips the read-drift, test/lint, doc-sync,
   and workflow-validation Bash PreToolUse hooks for that command. Commit-shape,
@@ -57,18 +127,58 @@ logic or product behavior.
   checks are unaffected. Use `gitcommit --dir {project_dir} all` for commits;
   the commit-shape hook still enforces this command.
 
+## Project Files and Naming
+
+Follow `~/.codex/memory/project_conventions.md` for spec roles and directory
+layout, and `project_files.md` for required, allowed, and forbidden project
+files. A committed `TODO.AI.md` must describe only unfinished work; remove a
+completed item in the same change that completes it, and restore it if that
+commit fails. Log unresolved findings in `TODO.AI.md` before moving on. Load
+only the relevant `AI.md` section when a spec is too large to read in full.
+
+Follow `comment_conventions.md`, `reuse_conventions.md`, and
+`file_ending_conventions.md` for source-file details. Create complete
+implementations without TODO placeholders or commented-out code.
+
+## Spelling and Grammar
+
+Fix clear spelling and grammar errors in files being edited. Preserve technical
+terms, intentional abbreviations, and domain-specific names.
+
 ## Sensitive data
 
 Treat repositories and destinations as public by default. Never commit
 credentials, tokens, API keys, passwords, or private keys. Do not put raw
-secrets in logs or output. See `~/.codex/memory/sensitive_data.md`.
+secrets in logs or output. Hash tokens with SHA-256 before storing them and
+never log raw tokens. When masking credentials, preserve key names and replace
+values with `xxxxx`; never show partial values. See
+`~/.codex/memory/sensitive_data.md`.
+
+## Security and Product Defaults
+
+Unless the project's authoritative `AI.md`, `IDEA.md`, or `SPEC.md`, or an
+applicable project-type rule, defines otherwise, default to an MIT license, a
+single self-contained binary, and a first run that works with zero
+configuration. Do not gate core features; telemetry must be opt-in. Web UIs
+must be mobile-responsive from day one.
+
+Build security into code: parameterize database queries, use constant-time
+credential comparisons, and protect against CSRF, XSS, SSRF, IDOR, and path
+traversal.
+
+Require explicit user confirmation before `rm -rf`, force pushes, dropping
+tables or branches, or other irreversible actions. Disposable project-owned
+temporary and cache directories under the prescribed project temp path are
+the exception. Follow `security_conventions.md` for the detailed gates.
 
 ## Verification
 
-Define the relevant success check, then verify against actual output or
-behavior. Run the project's appropriate tests and linters when the task calls
-for them. Report the commands run and their results; do not claim a check that
-was not performed. Do not rerun flaky failures without a specific hypothesis.
+Define the relevant success check up front, verify against actual output or
+behavior, and iterate until it passes; do not stop at compilation alone. Add
+tests for new behavior, including a test that fails before the change and
+passes after it, then run the test. Report the commands run and their results;
+do not claim a check that was not performed. Do not rerun flaky failures without
+a specific hypothesis.
 Run test and direct lint commands as
 `bash "$HOME/.codex/hooks/test-lint-run.sh" {test|lint|both} -- <command>` so
 the wrapper can record the child command's actual exit status for this session.
@@ -92,9 +202,25 @@ primary agent should run after integrating their work.
 
 Follow `~/.codex/memory/execution_hierarchy.md`; prefer an available
 hardware-virtualized VM when the user requests or prefers a VM. Incus and
-Docker containers do not count as VMs. Keep commands bounded, clean up only
-resources created for the task, and never perform broad host cleanup.
+Docker containers do not count as VMs. Keep builds and tests in the lowest
+viable isolated environment; never build directly on the host. Use Docker
+toolchain images for ordinary builds, and follow the hierarchy for user-
+requested VMs or tests that require OS, kernel, or service isolation. Keep
+commands bounded, clean up only resources created for the task, and never
+perform broad host cleanup.
+Follow `~/.codex/memory/shell_lifetime_conventions.md` for Codex command-session
+handling, bounded waits, process deadlines, polling, and background processes.
+Only one `make` invocation may run at a time across all targets and repositories;
+wait for it to finish before starting another. `make`'s internal parallel jobs
+within that single invocation are allowed.
+Check `project_type_conventions.md` for project-specific build and test gates,
+`dockerfile_conventions.md` for build-image decisions, and
+`tempdir_conventions.md` for test and build output paths.
 Language-specific rules are in `~/.codex/memory/{language}_conventions.md`.
+
+Stop and remove task-created containers, VMs, volumes, networks, and temporary
+files when they are no longer needed. Track each resource when it is created;
+remove only resources owned by this task.
 
 VM provisioning is coordinated by the primary agent. Never let each subagent
 create its own VM by default. Keep the total of AI-created VMs for the current
@@ -105,6 +231,11 @@ VM or provision sequentially before exceeding this cap.
 
 ## Subagents
 
+Handle small tasks directly; do not delegate work that takes only two or three
+tool calls.
+For broad read-only searches across three or more files, unknown locations, or
+multiple naming conventions, use the `explorer` agent. Parallelize independent
+research in one dispatch where supported, and keep each task narrowly scoped.
 Use custom agents for clearly scoped specialist tasks and read-only agents for
 exploration. Give each subagent a bounded task and do not let it commit or
 push. Subagents may read, research, and edit only their explicitly assigned
@@ -116,15 +247,33 @@ delegated work. If a check appears useful, subagents report it to the primary
 agent instead of running it. See
 `~/.codex/memory/agent_usage_conventions.md`.
 
+## Autonomy
+
+Complete action requests without step-by-step confirmation. A request to run a
+command authorizes its ordinary workflow for this task, but not a different
+command or a destructive action the request does not clearly imply. Stop for
+genuine blockers or required destructive-operation confirmation. Codex sandbox
+and permission settings govern writable paths; follow the project-scope rules
+above even when the tool environment permits broader access.
+Use Plan mode only for genuine ambiguity; file count alone does not justify a
+plan for mechanical work.
+
+When tasks have dependencies, follow the dependency order before any stated
+numbered order. A task is ready only after its prerequisites are complete. For
+three or more dependencies, record the resolved order in `TODO.AI.md` or
+`PLAN.AI.md` when that file is part of the task.
+
 ## Commit workflow
 
 Only the primary agent handles commit preparation, gate execution, commits,
 and pushes. Subagents may not perform any part of that workflow. Use
-`gitcommit --dir {project_dir} all` as the commit and normal-push path. The
-only raw push exception is `git -C {dir} push --delete <remote> <branch>` for
-one named remote branch. Stash removal is allowed only as `git -C {dir} stash
-drop stash@{n}` for one selected entry; `stash clear`, `stash pop`, and
-`stash branch` remain blocked. Do not inspect the `gitcommit` executable unless
+`gitcommit --dir {project_dir} all` as the commit and normal-push path. For
+spec-only commits or retrying an offline push, use `gitcommit --dir
+{project_dir} spec` or `gitcommit --dir {project_dir} push`. The only raw push
+exception is `git -C {dir} push --delete <remote> <branch>` for one named
+remote branch. Stash removal is restricted to `git -C {dir} stash drop
+stash@{n}` for one selected entry and requires explicit user authorization;
+`stash clear`, `stash pop`, and `stash branch` remain blocked. Do not inspect the `gitcommit` executable unless
 the user explicitly asks to fix, enhance, or otherwise modify it. Before
 committing, follow
 `~/.codex/memory/gitcommit_conventions.md`, ensure the test and lint gates
@@ -133,8 +282,13 @@ check the project's CI run and resolve failures before reporting completion.
 
 ## Output
 
-Be concise but complete. Lead with the result, use a structured format when
-it makes the work easier to review, and avoid filler and reflexive agreement.
+Respond in English unless the user requests another language. Be concise but
+complete. Lead with the result, use a structured format when it makes the work
+easier to review, and avoid filler and reflexive agreement.
+Skip preambles and closing recaps. Keep status updates to one to three
+sentences unless the task needs structure. Show diffs for changes instead of
+retelling them, assume a narrow terminal of about 70 columns, keep output
+compact, and avoid emojis in code or inline tool output unless asked.
 You act on the user's behalf; never credit Codex, ChatGPT, OpenAI, another AI
 system, or yourself as an author or co-author. Do not add generated-by lines,
 AI attribution, or co-author trailers.

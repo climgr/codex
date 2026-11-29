@@ -141,7 +141,7 @@ Use the strictest set of flags your shell supports: `set -eo pipefail` for bash/
 
 | Command | Normal non-zero exit | Why it happens |
 |---------|---------------------|----------------|
-| `grep pattern file` | 1 | no match — not an error |
+| `grep -- pattern file` | 1 | no match — not an error |
 | `diff a b` | 1 | files differ — not an error |
 | `[ condition ]` / `[[ condition ]]` | 1 | condition false — not an error |
 | `(( expr ))` | 1 | result is zero — not an error |
@@ -486,12 +486,27 @@ Processes killed by a signal exit with `128 + {signal}`:
 ### Rules
 
 - `--help` and `--version` always exit `0`
-- Unknown flag or bad argument: exit `2` (POSIX misuse) or `64` (EX_USAGE) — be consistent within a project
+- Unknown flag or bad argument: exit `2` (the usage code); `64` (`EX_USAGE`) is not used
+- Most specific code wins: `1` is only the fallback for a failure no code below covers
 - Missing required file: exit `66` (EX_NOINPUT)
 - Missing permission: exit `77` (EX_NOPERM)
 - Config file invalid: exit `78` (EX_CONFIG)
 - Never use exit codes outside `0–78` or `128–143` for your own errors — those ranges are reserved
 - Scripts: use bare integer `exit N`; Go: `os.Exit(N)`; Rust: `std::process::exit(N)` or `clap` exit handling
+- `126`, `127`, and `128+n` belong to the shell; a program never returns them on purpose
+- Every non-zero exit is preceded by a stderr line saying what failed (`ERROR: {what failed}` in a script)
+- Check/test scripts run every check, then exit `1` naming the failure count; exit `69` with a stderr reason when the script cannot run in the environment — never return `0` for unavailable required tooling
+- A single check that cannot run prints `SKIP: {reason}` on stderr and does not fail; an opt-in `REQUIRE_*=1` variable makes the skip a failure
+- Init scripts (SysV/OpenRC) follow LSB action codes: `status` returns `0` when running and `3` when not running; an unknown action prints usage to stderr and returns `2`
+- Container health `--status` returns only `0` (healthy) or `1` (unhealthy); Docker `HEALTHCHECK` reserves `2`
+
+### Output streams
+
+- **stdout** carries requested data, `--help`, `--version`, completions, config dumps, and normal progress or success output.
+- **stderr** carries errors, usage errors, warnings, `SKIP:` reasons, and fatal startup failures; never send requested data there.
+- For machine-readable output such as `--output json`, stdout contains only the document so pipes such as `cmd | jq` do not read diagnostics.
+- Explicit `--help` and `--version` output goes to stdout and exits `0`; usage errors print the problem and a usage hint to stderr and exit `2`.
+- Emit color and emoji only when the stream is a terminal and `NO_COLOR` is unset; pipes and files receive plain text.
 
 ## CLI Flags and Argument Parsing
 
@@ -836,11 +851,11 @@ Every `$(...)`, pipe, and external command spawns a subprocess. Minimize forks i
 ```bash
 # BAD
 contents="$(cat file)"
-cat file | grep pattern
+cat file | grep -- pattern
 
 # GOOD
 contents="$(< file)"
-grep pattern file
+grep -- pattern file
 ```
 
 **Exception:** hook scripts (`home/hooks/*.sh`) reading their JSON stdin payload — hook
@@ -872,7 +887,7 @@ stem="${name%.ext}"
 **String matching — `[[ ]]`, NOT `echo | grep`:**
 ```bash
 # BAD
-if echo "$var" | grep -q "pattern"; then
+if echo "$var" | grep -q -- "pattern"; then
 
 # GOOD
 if [[ "$var" == *"pattern"* ]]; then
@@ -905,8 +920,8 @@ fi
 
 **grep — always use `--` before the query:**
 ```bash
-# BAD:  grep -r "pattern" file
-# BAD:  grep "pattern" file
+# BAD:  grep -r -- "pattern" file
+# BAD:  grep -- "pattern" file
 # GOOD: grep -r -- "pattern" file
 ```
 
@@ -1434,7 +1449,7 @@ __random_port() {
   local port
   while :; do
     port=$(( 62000 + RANDOM % 3000 ))
-    if ! \ss -tlnp 2>/dev/null | \grep -q ":${port} "; then
+    if ! \ss -tlnp 2>/dev/null | \grep -q -- ":${port} "; then
       printf '%s\n' "$port"
       return 0
     fi
@@ -1457,10 +1472,10 @@ __save_credential() {
   local key="${2:?}"
   local value="${3:?}"
   mkdir -p "$(dirname -- "$file")"
-  if [[ -f "$file" ]] && grep -q "^${key}=" "$file"; then
+  if [[ -f "$file" ]] && grep -q -- "^${key}=" "$file"; then
     local tmp
     tmp="$(mktemp)"
-    grep -v "^${key}=" "$file" > "$tmp"
+    grep -v -- "^${key}=" "$file" > "$tmp"
     printf '%s=%s\n' "$key" "$value" >> "$tmp"
     mv "$tmp" "$file"
   else
@@ -1487,7 +1502,7 @@ __load_credential() {
   local key="${2:?}"
   [[ -f "$file" ]] || return 1
   local val
-  val="$(grep "^${key}=" "$file" | tail -n1 | cut -d= -f2-)"
+  val="$(grep -- "^${key}=" "$file" | tail -n1 | cut -d= -f2-)"
   [[ -n "$val" ]] || return 1
   printf '%s\n' "$val"
 }

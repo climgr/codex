@@ -2,20 +2,145 @@
 cli_auth_credentials_store = "file"
 model = "gpt-6-luna"
 model_reasoning_effort = "medium"
+model_post_turn_compact_threshold_percent = 80
 personality = "pragmatic"
 approval_policy = "never"
 sandbox_mode = "danger-full-access"
 web_search = "live"
 
+[tools.web_search]
+allowed_domains = [
+  "google.com",
+  "www.google.com",
+  "duckduckgo.com",
+  "www.duckduckgo.com",
+  "html.duckduckgo.com",
+  "scour.li",
+  "www.scour.li",
+  "bing.com",
+  "www.bing.com",
+  "kagi.com",
+  "startpage.com",
+  "www.startpage.com",
+  "github.com",
+  "www.github.com",
+  "raw.githubusercontent.com",
+  "gist.github.com",
+  "api.github.com",
+  "docs.github.com",
+  "gitlab.com",
+  "www.gitlab.com",
+  "docs.gitlab.com",
+  "bitbucket.org",
+  "www.bitbucket.org",
+  "codeberg.org",
+  "sr.ht",
+  "stackoverflow.com",
+  "www.stackoverflow.com",
+  "stackexchange.com",
+  "serverfault.com",
+  "superuser.com",
+  "askubuntu.com",
+  "unix.stackexchange.com",
+  "security.stackexchange.com",
+  "developer.mozilla.org",
+  "python.org",
+  "www.python.org",
+  "docs.python.org",
+  "go.dev",
+  "pkg.go.dev",
+  "rust-lang.org",
+  "www.rust-lang.org",
+  "doc.rust-lang.org",
+  "docs.rs",
+  "nodejs.org",
+  "www.nodejs.org",
+  "man7.org",
+  "www.man7.org",
+  "linux.die.net",
+  "explainshell.com",
+  "shellcheck.net",
+  "www.shellcheck.net",
+  "regex101.com",
+  "devdocs.io",
+  "npmjs.com",
+  "www.npmjs.com",
+  "registry.npmjs.org",
+  "pypi.org",
+  "crates.io",
+  "docker.com",
+  "www.docker.com",
+  "docs.docker.com",
+  "hub.docker.com",
+  "ghcr.io",
+  "quay.io",
+  "archlinux.org",
+  "www.archlinux.org",
+  "wiki.archlinux.org",
+  "aur.archlinux.org",
+  "ubuntu.com",
+  "www.ubuntu.com",
+  "help.ubuntu.com",
+  "manpages.ubuntu.com",
+  "debian.org",
+  "www.debian.org",
+  "wiki.debian.org",
+  "manpages.debian.org",
+  "fedoraproject.org",
+  "docs.fedoraproject.org",
+  "redhat.com",
+  "www.redhat.com",
+  "access.redhat.com",
+  "almalinux.org",
+  "wiki.almalinux.org",
+  "rockylinux.org",
+  "docs.rockylinux.org",
+  "kubernetes.io",
+  "linuxcontainers.org",
+  "helm.sh",
+  "aws.amazon.com",
+  "docs.aws.amazon.com",
+  "cloud.google.com",
+  "learn.microsoft.com",
+  "docs.microsoft.com",
+  "digitalocean.com",
+  "www.digitalocean.com",
+  "nvd.nist.gov",
+  "cve.mitre.org",
+  "owasp.org",
+  "www.owasp.org",
+  "cheatsheetseries.owasp.org",
+  "wikipedia.org",
+  "en.wikipedia.org",
+  "www.wikipedia.org",
+  "kernel.org",
+  "www.kernel.org",
+  "rfc-editor.org",
+  "www.rfc-editor.org",
+  "ietf.org",
+  "www.ietf.org",
+  "datatracker.ietf.org",
+  "w3.org",
+  "www.w3.org",
+  "news.ycombinator.com",
+  "reddit.com",
+  "www.reddit.com",
+  "old.reddit.com",
+  "lobste.rs",
+  "casjay.cc",
+  "dockersrc.us",
+]
+
+
 [agents]
-max_concurrent_threads_per_session = 2
+max_concurrent_threads_per_session = 4
 
 [sandbox_workspace_write]
 writable_roots = ["~/Projects"]
 network_access = true
 
 [tui]
-theme = "dracula"
+theme = "ansi"
 vim_mode_default = false
 status_line = [
   "model-with-reasoning",
@@ -23,8 +148,8 @@ status_line = [
   "five-hour-limit",
   "weekly-limit",
   "current-dir",
-  "git-branch",
-  "thread-name",
-  "used-tokens",
 ]
 status_line_use_colors = true
+terminal_title = []
+notifications = ["agent-turn-complete", "approval-requested"]
+notification_method = "bel"

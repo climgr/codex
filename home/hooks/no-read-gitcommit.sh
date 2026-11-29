@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202610121002-git
+##@Version           :  202611261404-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -9,8 +9,8 @@
 # @@Copyright        :  Copyright: (c) 2026 Jason Hempstead, Casjays Developments
 # @@Created          :  Sunday, August 30, 2026 20:00 EDT
 # @@File             :  no-read-gitcommit.sh
-# @@Description      :  PreToolUse Bash hook: blocks shell commands that display the commit wrapper script.
-# @@Changelog        :  20261012: Allow explicit Read/Grep inspection for user-requested gitcommit changes.
+# @@Description      :  PreToolUse Read/Grep/Bash hook: blocks direct reads and shell commands that display the commit wrapper script.
+# @@Changelog        :  20261126: Match the source-repo exception by executable path containment; allow explicit Read/Grep inspection for user-requested changes.
 # @@TODO             :  None
 # @@Other            :  Resolves the symlink target so both paths are blocked; the zone's raw-git pre-authorization never covers the commit wrapper itself.
 # @@Resource         :  AGENTS.md - Commit Workflow, home/hooks/drift-guard-read.sh
@@ -21,7 +21,7 @@
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC2034
-VERSION="202610121002-git"
+VERSION="202611261404-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -euo pipefail
 
@@ -209,27 +209,23 @@ tool_name = payload.get("tool_name", "")
 
 
 def is_gitcommit_source_repo():
-    """Allow wrapper inspection only from the repository that maintains this hook."""
+    """Allow wrapper inspection when the current repository contains it."""
     cwd = payload.get("cwd") or os.getcwd()
     try:
         root = subprocess.run(
             ["git", "-C", cwd, "rev-parse", "--show-toplevel"],
             check=True, capture_output=True, text=True, timeout=2,
         ).stdout.strip()
-        remote = subprocess.run(
-            ["git", "-C", root, "remote", "get-url", "origin"],
-            check=True, capture_output=True, text=True, timeout=2,
-        ).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return False
 
-    normalized = remote.removesuffix(".git").rstrip("/").lower()
-    return normalized in {
-        "https://github.com/climgr/codex",
-        "http://github.com/climgr/codex",
-        "git@github.com:climgr/codex",
-        "ssh://git@github.com/climgr/codex",
-    }
+    root = os.path.realpath(root)
+    home = os.path.realpath(os.path.expanduser("~"))
+    return (
+        GITCOMMIT_RESOLVED is not None
+        and root not in ("/", home)
+        and GITCOMMIT_RESOLVED.startswith(root + os.sep)
+    )
 
 # gitcommit_conventions.md:7 forbids hardcoding the gitcommit path (e.g.
 # /usr/local/bin/gitcommit) verbatim - it may live in ~/.local/bin,
@@ -249,11 +245,21 @@ def is_gitcommit_path(path):
 
 
 msg = (
-    "BLOCKED: reading the gitcommit script through Bash is disabled.\n\n"
-    "Use the Read tool for an explicitly user-requested script change. For\n"
-    "routine repository work, invoke gitcommit as documented without\n"
-    "inspecting its implementation."
+    "BLOCKED: reading the gitcommit script file is forbidden.\n\n"
+    "The commit wrapper is invoked as documented, never inspected."
 )
+
+if tool_name in ("Read", "Grep"):
+    if is_gitcommit_source_repo():
+        sys.exit(0)
+    tool_input = payload.get("tool_input", {})
+    field = "file_path" if tool_name == "Read" else "path"
+    path = tool_input.get(field, "") or ""
+    if is_gitcommit_path(path):
+        print(msg)
+        sys.stderr.write(msg + "\n")
+        sys.exit(2)
+    sys.exit(0)
 
 if tool_name != "Bash":
     sys.exit(0)

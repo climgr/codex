@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202609170001-git
+##@Version           :  202611261416-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -11,12 +11,13 @@
 # @@File             :  post-compact.sh
 # @@Description      :  SessionStart(compact) hook: re-inject project-dir and global context after compaction
 # @@Changelog        :  Fail open (exit 0) when python3 is missing instead of surfacing a hook error under set -e.
+# @@Changelog        :  20261126: Recognize AGENTS.override.md as project instructions after compaction.
 # @@TODO             :
 # @@Other            :  Compaction drops old context; this re-anchors Codex to the project without a full re-read, which previously re-triggered compaction in a loop.
 # @@Resource         :
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC2034
-VERSION="202609170001-git"
+VERSION="202611261416-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 
 set -euo pipefail
@@ -38,13 +39,20 @@ if command -v jq >/dev/null 2>&1 && printf '%s' "$POST_COMPACT_INPUT" | jq -e 't
 fi
 
 POST_COMPACT_PROJECT=$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null) || exit 0
-[ -f "$POST_COMPACT_PROJECT/AGENTS.md" ] || [ -f "$POST_COMPACT_PROJECT/CLAUDE.md" ] || [ -f "$POST_COMPACT_PROJECT/AI.md" ] || [ -f "$POST_COMPACT_PROJECT/SPEC.md" ] || [ -f "$POST_COMPACT_PROJECT/IDEA.md" ] || exit 0
+if [ ! -f "$POST_COMPACT_PROJECT/AGENTS.md" ] \
+  && [ ! -f "$POST_COMPACT_PROJECT/AGENTS.override.md" ] \
+  && [ ! -f "$POST_COMPACT_PROJECT/CLAUDE.md" ] \
+  && [ ! -f "$POST_COMPACT_PROJECT/AI.md" ] \
+  && [ ! -f "$POST_COMPACT_PROJECT/SPEC.md" ] \
+  && [ ! -f "$POST_COMPACT_PROJECT/IDEA.md" ]; then
+  exit 0
+fi
 
 POST_COMPACT_MSG="POST-COMPACT CONTEXT
 project_dir: ${POST_COMPACT_PROJECT}
 Context was compacted. The summary above is your state — resume from its task goal and next actions.
 Do NOT bulk re-read files now; that refills context immediately and can trigger another compaction.
-1. Consult existing project instruction/spec files (AGENTS.md, CLAUDE.md, AI.md, SPEC.md, IDEA.md) on demand; none are required by this hook —
+1. Consult existing project instruction/spec files (AGENTS.md, AGENTS.override.md, CLAUDE.md, AI.md, SPEC.md, IDEA.md) on demand; none are required by this hook —
    read only the specific section your next action needs, not the whole file
 2. Before editing a file, re-read only that file (or the relevant section) — don't proactively re-read files you are not about to touch
 3. All writes must stay within ${POST_COMPACT_PROJECT} unless the user explicitly names an external path

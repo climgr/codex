@@ -71,7 +71,13 @@ else:
                 resolved = os.path.realpath(
                     path if os.path.isabs(path) else os.path.join(cwd, path)
                 )
-                if resolved in spec_paths and os.path.isfile(resolved):
+                is_root_markdown = (
+                    os.path.dirname(resolved) == project
+                    and os.path.basename(resolved).endswith(".md")
+                )
+                if os.path.isfile(resolved) and (
+                    resolved in spec_paths or is_root_markdown
+                ):
                     read_paths.add(resolved)
 
 for path in read_paths:

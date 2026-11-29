@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202610090001-git
+##@Version           :  202611261042-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -20,7 +20,7 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202610090001-git"
+VERSION="202611261042-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -euo pipefail
 
@@ -338,6 +338,27 @@ def is_spec_collection(root):
     return not has_shell_scripts(root)
 
 
+# Root-level instruction and tracking files are not a readable project spec.
+NON_SPEC_MD = (
+    "AGENTS.md", "AGENTS.override.md", "CLAUDE.md", "IDEA.md", "LICENSE.md",
+    "TODO.AI.md", "TODO.md", "PLAN.AI.md", "PLAN.md",
+)
+
+
+def has_readable_spec(root):
+    # A spec-collection gate needs a root Markdown file that spec-guard-mark
+    # records. If none exists, there is no spec to re-read for this gate.
+    try:
+        return any(
+            name.endswith(".md")
+            and name not in NON_SPEC_MD
+            and os.path.isfile(os.path.join(root, name))
+            for name in os.listdir(root)
+        )
+    except OSError:
+        return False
+
+
 blocked = []
 for target in targets:
     project = os.path.realpath(os.path.expanduser(target))
@@ -345,6 +366,8 @@ for target in targets:
         continue
 
     if is_spec_collection(project):
+        if not has_readable_spec(project):
+            continue
         if not marked(spec_guard_marker, project):
             blocked.append(
                 f"{project}: spec-collection project — AI.md/SPEC.md (or, for a template repo with "

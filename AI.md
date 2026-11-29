@@ -6,6 +6,7 @@ This repository is the source for user-level Codex configuration and skills. `in
 
 - `home/AGENTS.md` — global Codex instructions installed to `~/.codex/AGENTS.md`.
 - `home/config.toml` — user-level Codex defaults.
+- `home/rules/*.rules` — user-level Codex command execution policies.
 - `home/hooks.json` and `home/hooks/` — Codex lifecycle configuration and hook scripts.
 - `home/agents/*.toml` — custom Codex agent definitions.
 - `home/skills/*/SKILL.md` — Codex skills installed to `$HOME/.agents/skills/`.
@@ -27,7 +28,7 @@ This repository is the source for user-level Codex configuration and skills. `in
 
 ## Codex compatibility
 
-All deployed behavior must use Codex-supported formats and paths. Use `AGENTS.md` for instructions, TOML for custom agents and config, `SKILL.md` for skills, and Codex lifecycle events in `hooks.json`. Keep provider-specific behavior out of the configuration unless Codex supports it directly.
+All deployed behavior must use Codex-supported formats and paths. Use `AGENTS.md` for instructions, TOML for custom agents and config, `.rules` files for command execution policies, `SKILL.md` for skills, and Codex lifecycle events in `hooks.json`. Keep provider-specific behavior out of the configuration unless Codex supports it directly.
 
 ## Verification and commit
 

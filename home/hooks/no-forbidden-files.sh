@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202609170001-git
+##@Version           :  202611261039-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -17,7 +17,7 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202609170001-git"
+VERSION="202611261039-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -euo pipefail
 
@@ -253,6 +253,8 @@ ALWAYS_ALLOW_BASENAMES = {
     "AUTHORS", "AUTHORS.md", "CONTRIBUTORS", "CONTRIBUTORS.md",
     "NOTICE", "NOTICE.md", "NOTICE.txt",
     "LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING",
+    # Instruction loaders and documentation-site config
+    "AGENTS.md", "AGENTS.override.md", "mkdocs.yml", ".readthedocs.yaml", ".readthedocs.yml",
     # Misc project root files
     "VERSION", "VERSION.txt", "version.txt",
     ".npmignore", ".npmrc", ".nvmrc", ".node-version",

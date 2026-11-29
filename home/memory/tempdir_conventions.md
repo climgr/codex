@@ -22,6 +22,23 @@ ${TMPDIR:-/tmp}/{project_org}/{internal_name}-XXXXXX/
 
 `{internal_name}` is used (not `{project_name}`) because it is stable across ordinary project renames.
 
+## Hook Session Marker Exception
+
+Hooks may keep small coordination markers in a deterministic session namespace when a later
+hook must reconstruct the same path from `session_id`, or when one session can cover multiple
+projects and no single project namespace applies. Use only:
+
+```
+${TMPDIR:-/tmp}/codex-hooks/{purpose}/{session_id}/
+```
+
+Create marker directories with mode `0700`; store only the minimum marker data; remove a
+session directory by its exact `session_id` at its relevant lifecycle boundary when
+available, and otherwise prune stale sessions only inside the hook's own `{purpose}`
+namespace. This exception is only for hook coordination state —
+build, test, runtime, download, and other project artifacts still use the project-scoped
+`{project_org}/{internal_name}-XXXXXX/` structure above.
+
 ## FORBIDDEN
 
 | Pattern | Why |
@@ -137,9 +154,9 @@ ls -la "${TMPDIR:-/tmp}/${PROJECT_ORG}/"
 
 - **NEVER** create or modify files in the project directory during testing — all runtime output goes to the temp dir
 - **Coverage files are test output** — never write `coverage.out` or any coverage artifact to `$PWD`/the project tree. Where it goes depends on context:
-  - **Single container invocation** (Makefile `sh -c "…"`): use `mkdir -p "/tmp/$(PROJECTORG)"` then `COVDIR=$(mktemp -d "/tmp/$(PROJECTORG)/$(PROJECTNAME)-XXXXXX")` — `$(PROJECTORG)` and `$(PROJECTNAME)` expand at Make-time, so the full structure is available. Write `-coverprofile="$COVDIR/coverage.out"`.
+  - **Single container invocation** (Makefile `sh -c "…"`): use `mkdir -p "/tmp/$(PROJECTORG)"` then `COVDIR=$(mktemp -d "/tmp/$(PROJECTORG)/$(PROJECTNAME)-XXXXXX")` — `$(PROJECTORG)` and `$(PROJECTNAME)` expand at Make-time, so the full structure is available. Go: collect with `-test.gocoverdir="$COVDIR/data"` and convert with `go tool covdata textfmt -i="$COVDIR/data" -o="$COVDIR/coverage.out"` (never `-coverprofile`).
   - **CI `container:` job** (all steps share one container instance): `mkdir -p "/tmp/${{ github.repository_owner }}"`, `COVDIR=$(mktemp -d "/tmp/${{ github.repository_owner }}/$(basename "${{ github.repository }}")-XXXXXX")`, then `echo "COVDIR=$COVDIR" >> "$GITHUB_ENV"` so subsequent steps can read it.
   - **Multi-step `docker run` pattern** (step 1 writes via one `docker run`, step 2 reads via a separate `docker run`): `/tmp` is NOT shared across separate container invocations — write to the workspace-mounted path (e.g. `coverage.out` inside `-w /app`) so it persists between the two runs. The runner workspace is ephemeral and exempt.
   - **On the host (outside any container)**: follow the full tempdir convention — `${TMPDIR:-/tmp}/{project_org}/{internal_name}-XXXXXX/coverage.out`.
-- **`$PWD` not `$(pwd)` in docker `-v` flags** — `$(pwd)` is a shell command substitution that Codex's static analyzer cannot resolve, triggering a permission prompt on every invocation. `$PWD` is statically analyzable and identical in value. In Makefiles, `$(PWD)` is the correct Makefile variable form.
+- **Prefer `$PWD` over `$(pwd)` in Docker `-v` flags** — this avoids unnecessary command substitution and keeps the host path explicit. In Makefiles, `$(PWD)` is the correct Makefile variable form.
 - For Docker Compose testing rules, see `~/.codex/memory/dockerfile_conventions.md § AI Docker Compose rules`

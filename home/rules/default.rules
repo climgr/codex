@@ -1,0 +1,41 @@
+# Migrated from ~/.claude/settings.json permissions.deny.
+prefix_rule(
+    pattern = ["git", "reset"],
+    decision = "forbidden",
+    justification = "Destructive git reset commands are denied by the user's Claude permissions.",
+)
+
+prefix_rule(
+    pattern = ["dd"],
+    decision = "forbidden",
+    justification = "Direct disk writes with dd are denied by the user's Claude permissions.",
+)
+
+prefix_rule(
+    pattern = ["shred"],
+    decision = "forbidden",
+    justification = "Secure deletion with shred is denied by the user's Claude permissions.",
+)
+
+prefix_rule(
+    pattern = ["wipefs"],
+    decision = "forbidden",
+    justification = "Filesystem signature erasure with wipefs is denied by the user's Claude permissions.",
+)
+
+prefix_rule(
+    pattern = [[
+        "mkfs",
+        "mkfs.cramfs",
+        "mkfs.ext2",
+        "mkfs.ext3",
+        "mkfs.ext4",
+        "mkfs.fat",
+        "mkfs.minix",
+        "mkfs.msdos",
+        "mkfs.vfat",
+        "mkfs.xfs",
+    ]],
+    decision = "forbidden",
+    justification = "Filesystem creation with mkfs is denied by the user's Claude permissions. Codex rules cannot express the source executable-name wildcard, so this lists the current common mkfs commands.",
+)

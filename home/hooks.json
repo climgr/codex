@@ -23,13 +23,54 @@
         ]
       }
     ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.codex/hooks/subagent-start-policy.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
+      {
+        "matcher": "^Read$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.codex/pretool-hook-result.py\" drift-guard-read.sh 9 -- bash \"$HOME/.codex/hooks/drift-guard-read.sh\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.codex/pretool-hook-result.py\" no-read-gitcommit.sh 9 -- bash \"$HOME/.codex/hooks/no-read-gitcommit.sh\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "^Grep$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.codex/pretool-hook-result.py\" no-read-gitcommit.sh 9 -- bash \"$HOME/.codex/hooks/no-read-gitcommit.sh\"",
+            "timeout": 10
+          }
+        ]
+      },
       {
         "matcher": "^Bash$",
         "hooks": [
           {
             "type": "command",
             "command": "python3 \"$HOME/.codex/pretool-hook-result.py\" drift-guard-read.sh 9 -- bash \"$HOME/.codex/hooks/drift-guard-read.sh\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.codex/hooks/spec-guard-mark.sh\"",
             "timeout": 10
           },
           {
@@ -60,11 +101,6 @@
           {
             "type": "command",
             "command": "python3 \"$HOME/.codex/pretool-hook-result.py\" zone-git-commit-push.sh 9 -- bash \"$HOME/.codex/hooks/zone-git-commit-push.sh\"",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$HOME/.codex/pretool-hook-result.py\" no-subagent-commit.sh 9 -- bash \"$HOME/.codex/hooks/no-subagent-commit.sh\"",
             "timeout": 10
           },
           {
@@ -111,6 +147,11 @@
             "type": "command",
             "command": "python3 \"$HOME/.codex/pretool-hook-result.py\" validate-workflows.sh 119 -- bash \"$HOME/.codex/hooks/validate-workflows.sh\"",
             "timeout": 120
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.codex/pretool-hook-result.py\" limit-test-instances.sh 14 -- bash \"$HOME/.codex/hooks/limit-test-instances.sh\"",
+            "timeout": 15
           }
         ]
       },

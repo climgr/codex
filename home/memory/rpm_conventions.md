@@ -410,7 +410,7 @@ Every individual package repo (`certbot`, `cmus`, `nginx`, etc.) uses a
 ```
 
 **Never add** `SPEC/`, `SOURCES/`, `Makefile`, `IDEA.md`, `AGENTS.md`,
-`AI.md`, `PLAN.md`, `TODO.AI.md`, `.github/`, or any other wrapper
+`CLAUDE.md`, `AI.md`, `PLAN.md`, `TODO.AI.md`, `.github/`, or any other wrapper
 infrastructure to a package repo. The spec file is the source of truth.
 `spectool -g -R` fetches all `SourceN:` URLs at build time.
 
@@ -705,5 +705,5 @@ Never use `BuildArch: noarch`. Every package is arch-specific.
 - **Provides + Obsoletes always paired** — `Obsoletes:` without a matching `Provides:` is a removal not an upgrade path; never use one without the other when replacing a package
 - **Soft deps require a version guard** — `Recommends:`/`Suggests:` not available on EL7; wrap in `%if 0%{?rhel} >= 8 || 0%{?fedora}`
 - **Version-bound Obsoletes preferred** — use `Obsoletes: old-name < version` unless you own the name permanently
-- **No project meta files in package repos** — individual package repos (`certbot`, `cmus`, `nginx`, etc.) must not contain `IDEA.md`, `AGENTS.md`, `PLAN.md`, `TODO.AI.md`, `AI.md`, `Makefile`, `SPEC/`, `SOURCES/`, or any wrapper infrastructure. The spec file IS the source of truth. Flat layout only: `{name}.spec`, committed source tarballs, patches, and an optional `sources` lookaside file.
+- **No project meta files in package repos** — individual package repos (`certbot`, `cmus`, `nginx`, etc.) must not contain `IDEA.md`, `AGENTS.md`, legacy `CLAUDE.md`, `PLAN.md`, `TODO.AI.md`, `AI.md`, `Makefile`, `SPEC/`, `SOURCES/`, or any wrapper infrastructure. The spec file IS the source of truth. Flat layout only: `{name}.spec`, committed source tarballs, patches, and an optional `sources` lookaside file.
 - **Fix bogus `%changelog` dates** — whenever a spec is edited, verify every `%changelog` date has the correct weekday for that calendar date. A date with the wrong weekday is a hard error — correct it. Use `date -d "{YYYY-MM-DD}" +%a` to verify. Most common mistake: copy-pasted entries where only the date was changed but not the weekday.

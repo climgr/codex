@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202609170001-git
+##@Version           :  202611261039-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -20,7 +20,7 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202609170001-git"
+VERSION="202611261039-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -uo pipefail
 # - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -175,6 +175,14 @@ def redact(value):
     return value[:4] + "*" * (len(value) - 6) + value[-2:]
 
 findings = []
+
+# Markdown examples must use placeholders instead of credentialed URLs. Code
+# and tests are excluded because they may construct such URLs legitimately.
+if filepath.lower().endswith(".md"):
+    for m in re.finditer(r"\b[A-Za-z][A-Za-z0-9+.\-]*://[^\s:/@${<%(\"'`]+:[^\s:/@${<%(\"'`]+@", content):
+        if PLACEHOLDER_RE.search(m.group(0)):
+            continue
+        findings.append(("Credentialed URL in docs (use {user}:{password})", redact(m.group())))
 
 for label, pattern in PATTERNS:
     for m in re.finditer(pattern, content):

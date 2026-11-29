@@ -226,6 +226,7 @@ Blocklists complement rate limiting and GeoIP — they block known-bad IPs and d
 - Storage: `{data_dir}/security/blocklists/` — separate files for IP and domain lists
 - Sources: configurable per project; document chosen feeds in `IDEA.md`
 - Update cadence: daily, via built-in scheduler
+- Freshness: no per-source age field; every source shares a fixed `max_age` of 72 hours (three missed daily runs). Past that, health reports `degraded` (never `error`) and keeps using the last good copy.
 - Middleware order: Blocklist check runs after Allowlist (allowlisted IPs are not blocked) and before RateLimit and GeoIP
 - On hit: return 403 with a generic message; log `blocklist_hit: ip=..., list=...` at INFO level
 
@@ -262,6 +263,19 @@ Security is first-class from day one — never bolted on after. It must also be 
 
 ---
 
+## Template hardening rules
+
+Cross-project rules carried by the Go and Rust server templates; implementation details live in those templates.
+
+- **Private paths** — `server.yml`, `secrets.yml`, `yaml.d/` and other private dirs/files are `0600` (files) / `0700` (dirs), enforced before the config is first read (template PART 8, "Directory Validation Rules")
+- **Generated secrets** — write to `secrets.yml` atomically at `0600`; the audit log records key names only; never sync secrets across a cluster
+- **systemd unit** — set `ProtectSystem=true`, never `full` or `strict`, so `/etc` remains writable for account setup and privilege dropping
+- **Client IP** — resolve by walking the proxy chain from the right (nearest hop first); never trust the leftmost entry alone
+- **Contact/report forms** — reject a present `Origin` or `Referer` that is not this site; make form tokens single-use; require captcha on each anonymous submission
+- **Connection strings** — a TLS request auto-enables TLS; certificate verification is opt-in
+
+---
+
 ## Protected Host Paths
 
 Beyond the Core OS paths floor (`~/.codex/AGENTS.md`'s "Working Directory & Path Resolution": `/`, `/boot/**`, `/sys/**`, `/proc/**`, `/dev/**`, partition tables, bootloader config), the following also require user confirmation before any write/destructive Bash op — enforced by `protect-host.sh`:
@@ -279,8 +293,8 @@ These formalize `protect-host.sh`'s existing enforcement — they are not new re
 ## Destructive Operation Gates
 
 - **Temp/cache/build dirs never need confirmation** — `rm -rf` targeting a path under `${TMPDIR:-/tmp}/{project_org}/` (the recognized tempdir structure, see `tempdir_conventions.md`) is disposable and project-scoped; run it directly. Never extends to `/tmp` itself, `/tmp/*`, or any path outside the project's own `{project_org}/` subtree — those still require confirmation
-- **`dd`/`shred`/`mkfs*`/`wipefs`/`git reset` are hard-denied, not confirm-gated** — `settings.json`'s `permissions.deny` list blocks these outright with no confirm path; `no-destructive-bypass.sh` enforces this
-- **A `git status` deletion is not automatically an error to fix** — `git restore`, `git checkout -- <path>`, and any additive-restore/deploy step (e.g. `install.sh` copying `home/` → `~/.codex/`) undo the user's own uncommitted change. Never run one of these on a file the user didn't ask to have restored just because it shows as deleted/modified — deliberate cleanup (pending regeneration via `bootstrap`) is more likely than damage. Ask first before reverting anything the user didn't report as broken. Exception: the Session Start stash/pull/pop sequence's own `git stash pop` is separately pre-authorized
+- **`dd`/`shred`/`mkfs*`/`wipefs`/`git reset` are hard-denied, not confirm-gated** — `no-destructive-bypass.sh` blocks these outright in the Codex hook policy, with no confirm path
+- **A `git status` deletion is not automatically an error to fix** — `git restore`, `git checkout -- <path>`, and any additive-restore/deploy step (e.g. `install.sh` copying `home/` → `~/.codex/`) undo the user's own uncommitted change. Never run one of these on a file the user didn't ask to have restored just because it shows as deleted/modified — deliberate cleanup (pending regeneration via `bootstrap`) is more likely than damage. Ask first before reverting anything the user didn't report as broken. The active Codex session rules prohibit automatic stash/pull/pop; sync only when the user requests it and the tree is clean.
 - **systemctl gate** — `status`/`is-active`/`is-enabled`/`cat`/`show` and `--user` variants are always OK; `restart`/`stop`/`start`/`reload`/`disable`/`enable`/`mask`/`isolate`/`kill` on host services require user confirmation — `isolate` tears down every unit outside the target's dependency tree, and `kill` signals a unit's processes directly, so both carry the same blast-radius risk as `restart`/`stop`. **Exception:** under `~/Projects/local/system/**`, `start`/`stop`/`restart`/`reload`/`reload-or-restart`/`try-restart`/`enable`/`disable`/`reset-failed`/`daemon-reload` are pre-authorized without per-call confirmation; `mask`/`unmask`/`edit`/`set-property`/`isolate`/`kill` still require confirmation everywhere, including in the zone
 - **kill scoping** — `kill $PID` only when `$PID` was captured at launch in the current task (`PID=$!`)
 

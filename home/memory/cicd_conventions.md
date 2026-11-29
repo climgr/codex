@@ -33,11 +33,11 @@ case "$remote" in
   *)
     # Self-hosted: probe the API version endpoint
     base=$(printf '%s' "$remote" | sed -E 's|git@([^:]+):.*|\1|; s|https?://([^/]+)/.*|\1|')
-    if curl -qsSf "https://$base/api/v4/version" 2>/dev/null | grep -q '"version"'; then
+    if curl -qsSf "https://$base/api/v4/version" 2>/dev/null | grep -q -- '"version"'; then
       PROVIDER=gitlab
-    elif curl -qsSf "https://$base/api/v1/version" 2>/dev/null | grep -qi "forgejo"; then
+    elif curl -qsSf "https://$base/api/v1/version" 2>/dev/null | grep -qi -- "forgejo"; then
       PROVIDER=forgejo
-    elif curl -qsSf "https://$base/api/v1/version" 2>/dev/null | grep -q '"version"'; then
+    elif curl -qsSf "https://$base/api/v1/version" 2>/dev/null | grep -q -- '"version"'; then
       PROVIDER=gitea
     else
       PROVIDER=unknown
@@ -77,10 +77,10 @@ Every project must provide the equivalent of three gates on every provider:
 | Provider | Pinning requirement |
 |----------|-------------------|
 | GitHub | `uses: owner/action@{40-char-sha}` — never a tag or branch |
-| GitLab | Docker images pinned by digest: `image: alpine@sha256:{digest}` for production; template `include:` refs pinned to SHA |
+| GitLab | Every third-party `image:`/`services:` entry pinned by digest (`name@sha256:{digest}`, kept current by Renovate `pinDigests`; the one deliberate floating tag is the maintained `casjaysdev/go:latest` toolchain image); template `include:` refs pinned to SHA |
 | Gitea | Same as GitHub (act runner uses the same `uses:` syntax) |
 | Forgejo | Same as GitHub (act runner) |
-| Jenkins | Docker images pinned by digest; shared library versions locked in `Jenkinsfile` |
+| Jenkins | Every agent image pinned by digest (same rule and `casjaysdev/go:latest` exception as GitLab); shared library versions locked in `Jenkinsfile` |
 
 ### Secret Scanning Per Provider
 
@@ -271,6 +271,8 @@ pipeline {
 
 Language-specific: `casjaysdev/rust:latest` pre-installs `cargo-audit`, `cargo-deny`, etc. — swap `go build`/`go test`/`govulncheck` for `cargo build`/`cargo test`/`cargo audit`. Rust projects default to no `docker/Dockerfile.build` (see Toolchain Image section for the escape hatch). The agent image resolves dynamically from the git remote — no hardcoded org or project name.
 
+Go on Jenkins: caches are persistent directories under `${JENKINS_HOME}/cache/{project_org}/{project_name}/` (`GO_CACHE` = `.../go-mod`, `GO_BUILD` = `.../go-build`, created by a Setup stage), never user home paths.
+
 ---
 
 ## Provider CLI Tools
@@ -449,13 +451,17 @@ jobs:
 |------|-------------|
 | **NEVER use Makefile in CI** | Workflows have explicit commands with all env vars |
 | **Multi-platform parity** | All five providers must match — same platforms, same env vars, same logic |
-| **VERSION precedence** | `release.txt` wins when present; otherwise use the workflow/build-specific fallback (tag, beta timestamp, etc.) |
-| **LDFLAGS** | `-s -w -X 'main.Version=...' -X 'main.CommitID=...' -X 'main.BuildDate=...' -X 'main.OfficialSite=...'` |
-| **Docker builds on every push** | Any branch push triggers Docker image build |
-| **Docker tags** | Any push → `devel`, `{commit}`; beta → adds `beta`; tag → `{version}`, `latest`, `YYMM`, `{commit}` |
+| **VERSION precedence** | CI release = pushed tag with `v` stripped; CI devel = short commit id; CI beta = `YYYYMMDDHHMMSS-beta`; CI never reads `release.txt` or the `VERSION` env var; local Makefile builds = user-set `VERSION` env (AI never sets it) > non-empty `release.txt` > devel rule (short commit id, `devel` outside git) |
+| **Generated text is fully expanded** | Release notes, release names and descriptions, asset names and links, labels, and all other generated workflow text MUST contain real values, never a literal `${VAR}`, `${{ … }}`, or spec placeholder such as `{project_name}`. Shell: build a file with an unquoted heredoc or `printf` (a quoted heredoc is only for text that must stay literal). GitHub/Gitea/Forgejo YAML values use `${{ env.X }}`; shell `${X}` is not expanded there. GitLab keywords outside `script:` (`release:` name, description and assets, `artifacts:paths`) expand only `$VAR` / `${VAR}`, never `${VAR:0:7}` or `${VAR#v}`: compute the value in an upstream job and pass it with a dotenv report. Jenkins: Groovy `"…"` strings interpolate, `'…'` strings do not. Any workflow that builds its own notes or description file runs the guard step below before publishing. |
+| **LDFLAGS** | `-s -w -X 'main.Version=...' -X 'main.CommitID=...' -X 'main.BuildEpoch=...' -X 'main.OfficialSite=...'` (BuildDate is derived from BuildEpoch at runtime, not embedded) |
+| **Docker builds on push to main** | A push to `main`, a version tag, or a `*-beta` tag triggers the Docker image build; branches are local and temporary, never pushed |
+| **Docker tags** | Push to `main` → `{commit}`; `*-beta` tag → adds `beta`; tag → `{version}`, `latest`, `YYMM`, `{commit}` |
+| **Devel image is a job in docker.yml** | `:devel` is built from `docker/Dockerfile.dev` by `build-devel` inside `docker.yml` (daily schedule, push to `main`, and `workflow_dispatch` on `main`), never by a separate workflow or `build-standard` job |
+| **No devel or dev branch** | Devel builds come from `main` only; there is no `master`, `devel`, `dev`, or `beta` branch. A beta is the pushed `YYYYMMDDHHMMSS-beta` tag (`make beta`). |
+| **Pull requests and merges** | A pull request runs `ci.yml` only (build, test, lint, coverage, secret scan, workflow policy) — it never publishes an image or release, and a fork PR receives no secrets. Merging into `main` is a push to that branch, so it triggers `ci.yml`, `devel.yml` (the rolling `devel` release), and `docker.yml` (the `{commit_id}` image and `:devel` image). A beta is a pushed `YYYYMMDDHHMMSS-beta` tag and a stable release is a pushed `v*` tag; neither is ever a merge. A PR and its target branch have different refs, so their concurrency groups never cancel each other. |
 | **Workflow permissions** | Default to read-only / least privilege; grant write only to the specific release/publish job that needs it |
 | **Use build image — never install tools inline** | Workflows pull `{project_org}/{project_name}:build` for all build/test/lint/scan steps. Never `apk add`, `apt-get`, `go install`, `cargo install`, or any inline tool install in a workflow step. All tooling lives in `docker/Dockerfile.build`, rebuilt monthly |
-| **Workflow portability — no hardcoded values** | Org name, project name, registry, official site: never hardcoded. Use provider-supplied variables so the workflow works after a fork without edits. GitHub: `github.repository_owner` / `github.event.repository.name`. GitLab: `$CI_REGISTRY_IMAGE` / `$CI_PROJECT_NAMESPACE` / `$CI_PROJECT_NAME`. Jenkins: parse from `${env.GIT_URL}` |
+| **Workflow portability — no hardcoded values** | Org name, project name, registry, and official site are never hardcoded. `OFFICIAL_SITE` is optional in CI: `site.txt`, then the `OFFICIAL_SITE` repository secret, then unset; never invent a value. Pass it into the build as an ldflag/build arg. Use provider-supplied variables so workflows work after a fork. GitHub: `github.repository_owner` / `github.event.repository.name`. GitLab: `$CI_REGISTRY_IMAGE` / `$CI_PROJECT_NAMESPACE` / `$CI_PROJECT_NAME`. Jenkins: parse from `${env.GIT_URL}` |
 | **Manual trigger on every workflow** | Every workflow must be runnable on demand, in addition to its normal trigger(s), so it can be re-run without a dummy commit. GitHub/Gitea/Forgejo: add `workflow_dispatch:` to every `on:` block (`ci.yml`, `release.yml` — with a tag input, `build-toolchain.yml` — already required). GitLab: pipelines are always manually runnable from the UI; add a `when: manual` rule only for a stage that should NOT run automatically. Jenkins: declarative pipelines are always manually triggerable ("Build with Parameters") — no extra config needed |
 
 ## Workflow Permissions
@@ -565,6 +571,19 @@ GitHub Actions has no native cross-workflow `needs:`. Use branch protection inst
 
 ## Workflow Best Practices
 
+### Generated-text guard
+
+If a workflow generates release notes, descriptions, or other text before publishing, check for unresolved placeholders first:
+
+```yaml
+- name: Check generated text
+  run: |
+    if grep -nE -- '\$\{|\{\{|\{(project_name|project_org|version)\}' RELEASE_NOTES.md; then
+      echo "::error::RELEASE_NOTES.md still contains an unexpanded variable or placeholder. Build it with an unquoted heredoc or printf so shell variables expand."
+      exit 1
+    fi
+```
+
 ### Concurrency groups
 
 Every workflow that runs on push or pull_request must define a concurrency group to cancel stale runs:
@@ -625,7 +644,7 @@ Use 7 days for transient build artifacts; 30 days for release staging artifacts 
 
 `ci.yml` must enforce a minimum coverage threshold. The threshold is defined in `{project_dir}/IDEA.md` under `## Business logic`. If not specified, default is 60%. CI must fail when coverage drops below the threshold — a passing build with uncovered code is a silent regression.
 
-**Go:** use `go test -cover -coverprofile="$COVDIR/coverage.out" ./...` then `go tool cover -func="$COVDIR/coverage.out"` to parse the total; fail if below threshold. Always follow the full tempdir convention: `mkdir -p "/tmp/{project_org}"` then `COVDIR=$(mktemp -d "/tmp/{project_org}/{internal_name}-XXXXXX")`. In a CI `container:` job write `COVDIR` to `$GITHUB_ENV` so subsequent steps can read it. In a Makefile `sh -c`, expand `$(PROJECTORG)` and `$(PROJECTNAME)` at Make-time.
+**Go:** collect coverage with `-test.gocoverdir`, never `-coverprofile` (parallel test processes must not share one profile): `mkdir -p "$COVDIR/data"`, run `go test -cover ./... -args -test.gocoverdir="$COVDIR/data"`, convert with `go tool covdata textfmt -i="$COVDIR/data" -o="$COVDIR/coverage.out"`, then parse the total with `go tool cover -func="$COVDIR/coverage.out" | grep -- '^total:'`. Fail with an error on stderr when coverage is below threshold. Always follow the full tempdir convention, using `$(PROJECTORG)` and `$(PROJECTNAME)` at Make-time. In a CI `container:` job, write `COVDIR` to `$GITHUB_ENV` so later steps can read it.
 **Rust:** use `cargo tarpaulin` or `cargo llvm-cov`; fail if below threshold.
 
 ## Security Requirements
@@ -801,7 +820,7 @@ The `release` job needs `contents: write` to push the tag — it already has thi
     fi
     tag="${ref#refs/tags/}"
     # Reject malformed tag names before touching the remote
-    if printf '%s' "$tag" | grep -qP '[[:space:][:cntrl:]]'; then
+    if printf '%s' "$tag" | grep -qP -- '[[:space:][:cntrl:]]'; then
       echo "::error::Tag '$tag' contains whitespace or control characters and is not a valid GitHub tag name."
       exit 1
     fi

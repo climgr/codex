@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202609170001-git
+##@Version           :  202611261416-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -9,14 +9,15 @@
 # @@Copyright        :  Copyright: (c) 2026 Jason Hempstead, Casjays Developments
 # @@Created          :  Monday, July 20, 2026 00:00 EDT
 # @@File             :  spec-guard-mark.sh
-# @@Description      :  PostToolUse hook: record that AI.md/SPEC.md was read this session, per project
-# @@Changelog        :  realpath-normalise the recorded project path so it matches enforce-test-lint-gate.sh's realpath comparison under symlinked checkouts.
+# @@Description      :  Record spec reads and explicitly user-directed spec-guard bypasses for this session
+# @@Changelog        :  realpath-normalise the recorded project path so it matches enforce-test-lint-gate.sh's realpath comparison under symlinked checkouts; accept the narrow SPEC_GUARD_ALLOW no-op command.
+# @@Changelog        :  20261126: Treat AGENTS.override.md as meta, not as a spec-collection marker.
 # @@TODO             :
 # @@Other              :  Pairs with spec-guard.sh (checks this marker) and enforce-test-lint-gate.sh (reuses it for the spec-collection branch).
 # @@Resource         :  ~/.codex/memory/project_conventions.md
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC2034
-VERSION="202609170001-git"
+VERSION="202611261416-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 
 set -euo pipefail
@@ -36,10 +37,50 @@ if ! printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -e 'type == "object"' >/dev/null 
   exit 0
 fi
 
-SPEC_GUARD_MARK_FILE_PATH=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.tool_input.file_path) catch "" // ""')
+SPEC_GUARD_MARK_TOOL_NAME=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.tool_name) catch "" // ""')
 SPEC_GUARD_MARK_SESSION_ID=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.session_id) catch "" // ""')
-[ -z "$SPEC_GUARD_MARK_FILE_PATH" ] && exit 0
 [ -z "$SPEC_GUARD_MARK_SESSION_ID" ] && exit 0
+
+spec_guard_record_project() {
+  local SPEC_GUARD_RECORD_PROJECT="$1"
+  local SPEC_GUARD_RECORD_BASE="${TMPDIR:-/tmp}/codex-hooks/spec-guard"
+  local SPEC_GUARD_RECORD_DIR="${SPEC_GUARD_RECORD_BASE}/${SPEC_GUARD_MARK_SESSION_ID}"
+  local SPEC_GUARD_RECORD_MARKER="${SPEC_GUARD_RECORD_DIR}/read"
+
+  mkdir -p "$SPEC_GUARD_RECORD_DIR"
+  chmod 700 "${TMPDIR:-/tmp}/codex-hooks" "$SPEC_GUARD_RECORD_BASE" "$SPEC_GUARD_RECORD_DIR" 2>/dev/null || true
+  find "$SPEC_GUARD_RECORD_BASE" -mindepth 1 -maxdepth 1 -type d -mtime +1 -exec rm -rf -- {} + 2>/dev/null || true
+  grep -qxF -- "$SPEC_GUARD_RECORD_PROJECT" "$SPEC_GUARD_RECORD_MARKER" 2>/dev/null \
+    || printf '%s\n' "$SPEC_GUARD_RECORD_PROJECT" >>"$SPEC_GUARD_RECORD_MARKER"
+}
+
+if [ "$SPEC_GUARD_MARK_TOOL_NAME" = "Bash" ]; then
+  SPEC_GUARD_MARK_COMMAND=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.tool_input.command) catch "" // ""')
+  SPEC_GUARD_MARK_CWD=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.cwd) catch "" // ""')
+  if [[ ! "$SPEC_GUARD_MARK_COMMAND" =~ ^(CODEX_HOOK_BYPASS=1[[:space:]]+)?SPEC_GUARD_ALLOW=1[[:space:]]+true([[:space:]]+/[A-Za-z0-9._/-]+)*$ ]]; then
+    exit 0
+  fi
+
+  read -r -a SPEC_GUARD_MARK_WORDS <<<"$SPEC_GUARD_MARK_COMMAND"
+  SPEC_GUARD_MARK_FIRST_PATH=2
+  [ "${SPEC_GUARD_MARK_WORDS[0]}" = "CODEX_HOOK_BYPASS=1" ] && SPEC_GUARD_MARK_FIRST_PATH=3
+  SPEC_GUARD_MARK_TARGETS=("$SPEC_GUARD_MARK_CWD")
+  for SPEC_GUARD_MARK_WORD in "${SPEC_GUARD_MARK_WORDS[@]:$SPEC_GUARD_MARK_FIRST_PATH}"; do
+    [ -d "$SPEC_GUARD_MARK_WORD" ] && SPEC_GUARD_MARK_TARGETS+=("$SPEC_GUARD_MARK_WORD")
+  done
+
+  for SPEC_GUARD_MARK_TARGET in "${SPEC_GUARD_MARK_TARGETS[@]}"; do
+    [ -n "$SPEC_GUARD_MARK_TARGET" ] || continue
+    SPEC_GUARD_MARK_PROJECT=$(git -C "$SPEC_GUARD_MARK_TARGET" rev-parse --show-toplevel 2>/dev/null) \
+      || SPEC_GUARD_MARK_PROJECT="$SPEC_GUARD_MARK_TARGET"
+    SPEC_GUARD_MARK_PROJECT=$(realpath -- "$SPEC_GUARD_MARK_PROJECT" 2>/dev/null) || :
+    [ -n "$SPEC_GUARD_MARK_PROJECT" ] && spec_guard_record_project "$SPEC_GUARD_MARK_PROJECT"
+  done
+  exit 0
+fi
+
+SPEC_GUARD_MARK_FILE_PATH=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.tool_input.file_path) catch "" // ""')
+[ -z "$SPEC_GUARD_MARK_FILE_PATH" ] && exit 0
 
 SPEC_GUARD_MARK_BASENAME="${SPEC_GUARD_MARK_FILE_PATH##*/}"
 SPEC_GUARD_MARK_DIRNAME="${SPEC_GUARD_MARK_FILE_PATH%/*}"
@@ -76,12 +117,12 @@ case "$SPEC_GUARD_MARK_BASENAME" in
     for SPEC_GUARD_MARK_CANDIDATE in "$SPEC_GUARD_MARK_PROJECT"/*.md; do
       [ -e "$SPEC_GUARD_MARK_CANDIDATE" ] || continue
       case "${SPEC_GUARD_MARK_CANDIDATE##*/}" in
-        README.md | LICENSE.md | AGENTS.md | CLAUDE.md | IDEA.md | TODO.AI.md | TODO.md | PLAN.AI.md | PLAN.md) ;;
+        README.md | LICENSE.md | AGENTS.md | AGENTS.override.md | CLAUDE.md | IDEA.md | TODO.AI.md | TODO.md | PLAN.AI.md | PLAN.md) ;;
         *) exit 0 ;;
       esac
     done
     ;;
-  LICENSE.md | AGENTS.md | CLAUDE.md | IDEA.md | TODO.AI.md | TODO.md | PLAN.AI.md | PLAN.md)
+  LICENSE.md | AGENTS.md | AGENTS.override.md | CLAUDE.md | IDEA.md | TODO.AI.md | TODO.md | PLAN.AI.md | PLAN.md)
     exit 0
     ;;
   *.md)
@@ -92,14 +133,6 @@ case "$SPEC_GUARD_MARK_BASENAME" in
   *) exit 0 ;;
 esac
 
-SPEC_GUARD_MARK_DIR="${TMPDIR:-/tmp}/codex-hooks/spec-guard/${SPEC_GUARD_MARK_SESSION_ID}"
-mkdir -p "$SPEC_GUARD_MARK_DIR"
-chmod 700 "${TMPDIR:-/tmp}/codex-hooks/spec-guard" "$SPEC_GUARD_MARK_DIR" 2>/dev/null || true
-
-# Prune marker dirs older than 1 day — scoped only to this tool's own temp namespace
-find "${TMPDIR:-/tmp}/codex-hooks/spec-guard" -maxdepth 1 -type d -mtime +1 -exec rm -rf -- {} + 2>/dev/null || true
-
-SPEC_GUARD_MARK_MARKER="$SPEC_GUARD_MARK_DIR/read"
-grep -qxF -- "$SPEC_GUARD_MARK_PROJECT" "$SPEC_GUARD_MARK_MARKER" 2>/dev/null || printf '%s\n' "$SPEC_GUARD_MARK_PROJECT" >>"$SPEC_GUARD_MARK_MARKER"
+spec_guard_record_project "$SPEC_GUARD_MARK_PROJECT"
 
 exit 0

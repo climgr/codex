@@ -69,7 +69,7 @@ Prefer over raw `curl` for provider API operations. If not installed, download a
 |-----|---------|---------|----------------|
 | `gh` | Apache-2.0 | GitHub — issues, PRs, releases, repo ops | `https://github.com/cli/cli/releases/latest` |
 | `glab` | MIT | GitLab — same operations | `https://gitlab.com/gitlab-org/cli/-/releases` |
-| `tea` | MIT | Gitea and Forgejo (compatible API) | `https://gitea.com/gitea/tea/releases` |
+| `tea` | MIT | Gitea, Forgejo, and private/self-hosted instances (compatible API) | `https://gitea.com/gitea/tea/releases` |
 
 **Auto-install when missing** — detect arch (`uname -m`: `x86_64`→`amd64`, `aarch64`→`arm64`), download the latest Linux binary from the provider's release page, install to `/usr/local/bin` if running as root or `sudo -n true 2>/dev/null` succeeds, otherwise `~/.local/bin`. Always `mkdir -p` the target dir and `chmod +x` after download. Confirm with the user before installing to `/usr/local/bin` via sudo.
 
@@ -88,3 +88,10 @@ Key uses:
 ## Images
 
 Always convert before reading — max 1280px longest side, WebP target, fallback chain `convert` → `ffmpeg` → `vips` → original. URL images: curl to tempdir first, then convert, then read. See `image_conventions.md`.
+
+## Codex Permission Limits
+
+Codex approval and sandbox settings do not provide Claude's per-project
+Write/Edit path allowlist. Do not claim that this path-level restriction was
+migrated or simulate it with a web-search domain filter; use Codex's supported
+approval and sandbox controls for the configured environment.

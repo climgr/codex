@@ -16,44 +16,33 @@
 13. [Testing & Validation](#testing--validation)
 14. [Security & Compliance](#security--compliance)
 15. [Failure Handling & Recovery](#failure-handling--recovery)
-16. [Audit & Logging](#audit--logging)
-17. [Integration Points](#integration-points)
-18. [AI Development Guidelines](#ai-development-guidelines)
-19. [Implementation Guidelines](#implementation-guidelines)
-20. [Appendix](#appendix)
+16. [Implementation Guidelines](#implementation-guidelines)
+17. [Appendix](#appendix)
+18. [Critical Implementation Notes](#critical-implementation-notes)
 
 ---
 
 ## 🎯 Purpose & Scope
 
 ### Purpose
-This specification defines a complete notification system designed to be integrated into any type of project—web applications, APIs, microservices, enterprise systems, or IoT platforms. It provides multi-channel notification delivery with 30+ channels (all disabled by default except SMTP on successful test), template management, user preferences, and comprehensive delivery guarantees.
+This is a feature template: the notification domain specification (channel catalog, SMTP behavior, delivery lifecycle, templates, routing, user preferences, failure handling) applied INTO an existing project by the `notifications-builder` agent. It is an optional, machine-level reference that informs the project's `SPEC.md` notification contract.
 
-### Scope
-- **Language/Framework Agnostic**: Implementable in any programming language
-- **Database Agnostic**: Works with any storage system
-- **Transport Agnostic**: Supports any communication protocol
-- **Deployment Agnostic**: Cloud, on-premise, edge, or hybrid
-- **Scale Agnostic**: Single user to millions of recipients
+### Precedence
+The project's own `AI.md` (its project template) and `SPEC.md` win every conflict. This file never redefines what the host template already owns: configuration and `secrets.yml` handling, database and migration rules, API conventions, authentication and roles, i18n, UI and theming, logging and audit storage, testing, CI/CD and release. Where this file and the host template overlap, follow the host template and do not copy its text here, so there is one place to maintain each rule.
 
 ### What This Specification Defines
-- Notification channels and their configuration
+- Notification channels, their states and configuration surface
 - Delivery state machines and guarantees
 - Template system and customization
 - User preference management
-- Administrative controls
-- Security and compliance requirements
-- Failure handling and recovery
-- Integrated help and documentation
+- Routing, deduplication, rate limiting and retry
+- Channel failure handling and recovery
 
 ### What This Specification Does NOT Define
-- Specific API endpoints or routes
-- Database schemas or table structures
-- Message queue implementations
-- Specific encryption algorithms
-- Visual design or UI layouts
-- Third-party service credentials
-- Cron expressions or scheduling syntax
+- API endpoints, database schemas or message queue implementations
+- Encryption algorithms, scheduling syntax, visual design or UI layouts
+- Third-party credentials: they follow the host template's secrets rules, never code or committed files
+- Language, framework, or deployment
 
 ---
 
@@ -62,8 +51,9 @@ This specification defines a complete notification system designed to be integra
 ### 1. Secure by Default
 **Principle**: All channels start disabled. Credentials are never exposed.
 - All notification channels disabled on installation (except SMTP on test success)
-- Web UI configuration only, no config files
-- Credentials encrypted at rest
+- Settings live in `server.yml` / `yaml.d/` (`yaml.d/` area files are synced through the database in cluster mode; `server.yml` and `secrets.yml` are node-local); credentials live in `secrets.yml` (mode `0600`); the admin UI writes the owning area file
+- All user-facing strings are translated; keys follow the `errors.*` / `notifications.*` pattern
+- Credentials kept only in `secrets.yml` (mode `0600`), never in `server.yml` or `yaml.d/`
 - No sensitive data in logs
 - Automatic credential rotation support
 
@@ -115,7 +105,7 @@ This specification defines a complete notification system designed to be integra
 
 ```
 Notification System
-├── Channel Manager (30+ channels, all disabled by default)
+├── Channel Manager (all channels disabled by default)
 ├── Template Engine (per-channel templates)
 ├── Delivery Engine (state machine, retries)
 ├── Queue System (priority, deduplication)
@@ -163,7 +153,7 @@ User Preferences
 
 ### Channel Overview
 
-**CRITICAL**: All 30+ notification channels ship DISABLED by default. Each must be explicitly configured via web UI. 
+**CRITICAL**: All notification channels ship DISABLED by default. Each must be explicitly configured via the admin UI (which writes the config files). SMTP is re-tested every startup; failure disables email, logs a warning, and retries next start.
 **EXCEPTION**: SMTP automatically enables upon successful test connection.
 
 ### Available Channels by Category
@@ -172,7 +162,7 @@ User Preferences
 ```yaml
 SMTP:
   - Universal email protocol
-  - 30+ provider presets
+  - Provider presets
   - Auto-enables on successful test
   - Custom configuration support
   - Local server auto-detection
@@ -390,7 +380,7 @@ MAINTENANCE: Temporarily offline
 
 ### SMTP Special Handling
 
-**UNIQUE BEHAVIOR**: SMTP is the only channel that auto-enables upon successful test.
+**UNIQUE BEHAVIOR**: SMTP is the only channel that auto-enables upon successful test. The connection is re-tested on every startup; failure disables email, logs a warning, and is retried next start.
 
 ### SMTP Configuration
 
@@ -398,103 +388,61 @@ MAINTENANCE: Temporarily offline
 
 SMTP can be configured through multiple methods, checked in this order:
 
-1. **Web UI Configuration** (Primary, always available)
-2. **Environment Variables** (Optional fallback, industry standard)
-3. **Auto-Detection** (Automatic local server detection)
+1. **Environment Variables** (`SMTP_*`; override file settings)
+2. **Configuration Files** (`server.yml` / `yaml.d/`, credentials in `secrets.yml`; the admin UI writes the owning area file)
+3. **Auto-Detection** (Automatic local server detection; the detected `host:port` is saved to `server.yml`)
 
 #### Environment Variable Support (Optional)
 
 **Standard SMTP Environment Variables**:
 ```bash
-# Core SMTP Settings
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_USERNAME=user@example.com
 SMTP_PASSWORD=secret
-SMTP_FROM=noreply@example.com
+SMTP_TLS=auto
 SMTP_FROM_NAME="System Notifications"
-
-# Security Settings
-# true for SSL, false for STARTTLS/plain
-SMTP_SECURE=false
-# Enable STARTTLS
-SMTP_TLS=true
-# Verify certificates
-SMTP_REJECT_UNAUTHORIZED=true
-
-# Optional Settings
-SMTP_REPLY_TO=support@example.com
-# Connection timeout in ms
-SMTP_TIMEOUT=30000
-# Use connection pooling
-SMTP_POOL=true
-# Pool size
-SMTP_MAX_CONNECTIONS=5
-
-# Alternative Common Naming Conventions (also supported)
-MAIL_HOST=smtp.gmail.com
-MAIL_PORT=587
-MAIL_USERNAME=user@example.com
-MAIL_PASSWORD=secret
-EMAIL_HOST=smtp.gmail.com
-EMAIL_PORT=587
+SMTP_FROM_EMAIL=noreply@example.com
 ```
 
+`SMTP_TLS` is a mode: `auto`, `starttls`, `tls`, or `none` (default `auto`). No other aliases are supported.
+
 **Environment Variable Behavior**:
-- If valid environment variables are detected, they populate the web UI fields
-- Web UI configuration always takes precedence over environment variables
-- Environment variables are read-only hints, not the source of truth
-- Changes must still be made through web UI (environment vars are just initial values)
+- `SMTP_*` environment variables override the same settings in the configuration files
+- The admin UI writes the owning area file (`server.yml` / `yaml.d/`), with credentials in `secrets.yml`
 - Useful for containerized deployments and infrastructure-as-code
 
 #### Auto-Detection Sequence
-When no SMTP is configured (neither UI nor environment), the system automatically attempts:
-```
-1. Check for environment variables (populate UI if found)
-2. If no env vars, attempt localhost:25 (no auth)
-3. Then try 127.0.0.1:25 (no auth)
-4. Finally try 172.17.0.1:25 (Docker default, no auth)
+When no SMTP host is configured (neither files nor environment), the system tries each host on ports 25, 465, 587, in priority order:
 
-If any succeeds:
+| Priority | Host |
+|----------|------|
+| 1 | `127.0.0.1` (loopback) |
+| 2 | `172.17.0.1` (Docker bridge gateway) |
+| 3 | `{gateway_ip}` (default gateway) |
+| 4 | `{fqdn}` (detected FQDN) |
+| 5 | `{global_ipv4}` (global IPv4, if available) |
+| 6 | `mail.{fqdn}` |
+| 7 | `smtp.{fqdn}` |
+
+The first successful SMTP handshake (EHLO) wins:
   - SMTP is automatically ENABLED
-  - Configuration is saved to database (not env vars)
+  - The detected `host:port` is saved to `server.yml`
   - User is notified of auto-configuration
-  - Web UI shows the active configuration
-```
+  - If all fail, email features stay disabled (not an error)
+
+#### Connection Test
+- When a host is set, the connection is re-tested on every startup (EHLO)
+- Failure disables email, logs a warning, and the server keeps running; the test is retried on the next start
+
+#### TLS Mode `auto`
+`tls: auto` (the default) is decided per port: 25 and 587 (and any other port) start plain and upgrade with STARTTLS when offered; 465 is implicit TLS. A TLS hello is never sent to port 25. `AUTH` is sent only after TLS is established. Certificate verification is skipped only when `smtp.host` is a private-range IP literal; hostnames are always verified.
 
 #### Configuration Priority
 ```
-1. Web UI (if configured) - Always wins
-2. Environment Variables (if no UI config) - Populates UI
-3. Auto-detection (if neither) - Tests and saves
-
-Note: Environment variables are NEVER the active source,
-they only provide initial values for the UI.
-```
-
-#### Provider Presets (30+ providers)
-
-**Email Service Providers:**
-```yaml
-Gmail:
-  host: smtp.gmail.com
-  port: 587
-  security: STARTTLS
-  note: Requires app-specific password
-  
-Outlook/Hotmail:
-  host: smtp-mail.outlook.com
-  port: 587
-  security: STARTTLS
-  note: May need app password with 2FA
-  
-Yahoo:
-  host: smtp.mail.yahoo.com
-  port: 587
-  security: STARTTLS
-  note: Requires app password
-  
-[... 37 more providers ...]
+1. Environment Variables (SMTP_*) - Always win
+2. Configuration files (server.yml / yaml.d/, secrets.yml)
+3. Auto-detection (if neither) - Tests and saves to server.yml
 ```
 
 #### SMTP Configuration Fields
@@ -513,16 +461,16 @@ Configuration:
 ├── From Name: [___________] [?] Sender display name
 │   [ℹ️ From env: SMTP_FROM_NAME="Notifications"]
 ├── From Address: [___________] [?] Must be valid email
-│   [ℹ️ From env: SMTP_FROM=noreply@example.com]
+│   [ℹ️ From env: SMTP_FROM_EMAIL=noreply@example.com]
 ├── Reply-To: [___________] [?] Optional reply address
 └── [Test Connection] [Save]
 
 Environment Variable Notice:
 ┌─────────────────────────────────────────────┐
 │ ℹ️ Environment variables detected and loaded │
-│ These values are suggestions only.          │
-│ Changes here override environment variables. │
-│ To use different env vars, restart the app. │
+│ These values override the config files.     │
+│ Env-provided fields are read-only here.     │
+│ To change them, edit the env and restart.   │
 └─────────────────────────────────────────────┘
 
 Test Results:
@@ -533,12 +481,10 @@ Test Results:
 ```
 
 **UI Behavior with Environment Variables**:
-- Fields are pre-populated from environment variables on first load
-- Small info text shows which env var provided the value
+- Fields show the effective value; small info text shows which env var provided it
 - Password fields show as masked if env var is set
-- User can override any environment variable value
-- Saved configuration takes precedence over env vars
-- Clear button to remove saved config and revert to env vars
+- Environment variables override file values, so an env-provided field is read-only in the UI
+- Saving writes the owning area file; credentials go to `secrets.yml`
 
 ### SMTP Provider Categories
 
@@ -1096,41 +1042,12 @@ User Preferences:
 
 ## 👨‍💼 Administrative Controls
 
-### Dashboard Overview
-
-```
-Notification System Dashboard
-━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-Statistics (Last 24 Hours):
-├── Sent: 12,456
-├── Delivered: 12,001 (96.3%)
-├── Failed: 455 (3.7%)
-├── Pending: 234
-└── Retry Queue: 89
-
-Channel Health:
-├── ✓ Email (SMTP) - Auto-enabled
-├── ✓ Slack - Healthy
-├── ⚠ SMS - Degraded (rate limited)
-├── ✗ Discord - Failed (invalid webhook)
-└── ○ 26 channels disabled
-
-Top Events:
-1. User Login (4,234)
-2. Password Reset (892)
-3. System Alert (445)
-[View All]
-
-[Manage Channels] [View Logs] [Settings]
-```
-
 ### Channel Management
 
 ```
 Channel Management
 ━━━━━━━━━━━━━━━━━
-Total Available: 30 channels
+Total Available: {N} channels
 Currently Enabled: 4 (including auto-enabled SMTP)
 
 Quick Actions:
@@ -1149,37 +1066,6 @@ Channel List:
 └─────────────────────────────────────┘
 *Auto-enabled on successful test
 ```
-
-### Global Settings
-
-```
-Global Configuration
-━━━━━━━━━━━━━━━━━━
-System Settings:
-├── Default Priority: [Normal ▼]
-├── Retry Attempts: [3]
-├── Queue Size: [10000]
-├── TTL: [24] hours
-└── Dead Letter Action: [Alert Admin ▼]
-
-Features:
-☑ Enable notifications
-☑ Allow user preferences
-☑ Deduplication
-☑ Rate limiting
-☐ Digest mode
-☑ Audit logging
-
-Compliance:
-☑ GDPR compliant
-☑ Include unsubscribe
-☑ Honor quiet hours
-☑ Log retention: [90] days
-
-[Save Settings]
-```
-
----
 
 ## 📚 Integrated Help System
 
@@ -1229,38 +1115,6 @@ Every field includes [?] tooltips:
 │ 
 │ [View Video Tutorial] [Slack Docs ↗]
 └──────────────────────────────────────
-```
-
-### Troubleshooting Wizard
-
-```
-Notification Troubleshooting
-━━━━━━━━━━━━━━━━━━━━━━━━━
-
-What's the issue?
-○ Notifications not sending
-● Channel configuration failing
-○ Delayed notifications
-○ Wrong recipients
-○ Template problems
-
-Which channel? [Slack ▼]
-
-Error Message:
-[Invalid webhook URL___________]
-
-[Diagnose Problem]
-
-Diagnosis:
-⚠️ Webhook URL format is incorrect
-
-Solution:
-1. Webhook should start with https://hooks.slack.com/
-2. Check for extra spaces or characters
-3. Regenerate webhook if needed
-4. Test with curl command below:
-
-[Copy Test Command] [Try Again]
 ```
 
 ### Provider Comparison
@@ -1401,83 +1255,6 @@ Rotation:
   - Rollback capability
 ```
 
-### Privacy Compliance
-
-#### GDPR Requirements
-```
-Data Protection:
-  - Explicit consent for marketing
-  - Right to erasure (delete all prefs)
-  - Data portability (export prefs)
-  - Privacy by design
-  - Audit trail of consent
-  
-Unsubscribe:
-  - One-click unsubscribe
-  - Immediate effect
-  - Confirmation message
-  - Preference center link
-```
-
-#### Regional Compliance
-```yaml
-CAN-SPAM (US):
-  - Physical address required
-  - Clear identification
-  - Opt-out mechanism
-  - 10-day processing
-  
-CASL (Canada):
-  - Express consent required
-  - Unsubscribe in all messages
-  - Contact information
-  
-PECR (UK):
-  - Soft opt-in allowed
-  - Clear sender identity
-  - Valid unsubscribe
-```
-
-### Security Measures
-
-#### Access Control
-```
-Authentication:
-  - Multi-factor for admin
-  - Session management
-  - IP restrictions (optional)
-  - API key rotation
-  
-Authorization:
-  - Granular permissions
-  - Team-based access
-  - Channel-specific rights
-  - Audit requirements
-```
-
-#### Threat Protection
-```yaml
-Rate Limiting:
-  - Per-user limits
-  - Per-IP limits
-  - Per-channel limits
-  - DDoS protection
-  
-Input Validation:
-  - Template injection prevention
-  - XSS protection
-  - SQL injection prevention
-  - Command injection prevention
-  
-Monitoring:
-  - Anomaly detection
-  - Suspicious pattern alerts
-  - Failed auth tracking
-  - Audit log analysis
-```
-
----
-
 ## 🚨 Failure Handling & Recovery
 
 ### Channel Failure Handling
@@ -1572,250 +1349,6 @@ Recovery Process:
 
 ---
 
-## 📊 Audit & Logging
-
-### Audit Trail
-
-#### Logged Events
-```yaml
-Configuration Changes:
-  - Channel enabled/disabled
-  - Credential updates
-  - Template modifications
-  - Rule changes
-  - User preference updates
-  
-Delivery Events:
-  - Notification created
-  - Queue operations
-  - Delivery attempts
-  - Success/failure
-  - Retries
-  
-Security Events:
-  - Login attempts
-  - Permission changes
-  - Credential access
-  - Failed authentications
-  - Suspicious activities
-```
-
-#### Log Format
-```json
-{
-  "timestamp": "2024-01-15T10:30:00Z",
-  "event_type": "notification.sent",
-  "channel": "slack",
-  "recipient": "user_123",
-  "status": "success",
-  "metadata": {
-    "message_id": "msg_abc123",
-    "priority": "high",
-    "retry_count": 0,
-    "delivery_time_ms": 245
-  },
-  "actor": "system",
-  "ip_address": "10.0.0.1"
-}
-```
-
-### Reporting
-
-#### Delivery Reports
-```
-Delivery Report
-━━━━━━━━━━━━━━
-Period: Last 7 Days
-
-Summary:
-├── Total Sent: 84,234
-├── Delivered: 81,456 (96.7%)
-├── Failed: 2,778 (3.3%)
-└── Pending: 145
-
-By Channel:
-├── Email: 45,234 (98.2% success)
-├── Slack: 23,456 (97.1% success)
-├── SMS: 12,344 (94.5% success)
-└── Discord: 3,200 (91.2% success)
-
-Top Failures:
-1. Rate limit exceeded (1,234)
-2. Invalid credentials (567)
-3. Network timeout (234)
-
-[Export CSV] [View Details]
-```
-
-#### Analytics Dashboard
-```yaml
-Metrics Tracked:
-  - Delivery rate by channel
-  - Average delivery time
-  - Retry success rate
-  - Channel availability
-  - User engagement rates
-  - Template performance
-  - Cost per channel (SMS)
-  
-Visualizations:
-  - Time series graphs
-  - Channel comparison
-  - Geographic distribution
-  - Event type breakdown
-  - Failure analysis
-```
-
----
-
-## 🔌 Integration Points
-
-### Event Integration
-
-#### Event Sources
-```yaml
-Application Events:
-  - User actions
-  - System events
-  - Scheduled tasks
-  - External triggers
-  - API calls
-  
-Event Format:
-  type: "event.type"
-  priority: "high"
-  recipients: ["user_id", "group_id"]
-  data: 
-    title: "Event Title"
-    message: "Event message"
-    metadata: {}
-  options:
-    channels: ["email", "slack"]
-    schedule: "2024-01-15T10:00:00Z"
-    ttl: 3600
-```
-
-### API Design
-
-#### RESTful Endpoints (Example Structure)
-```yaml
-Notifications:
-  POST /notifications - Send notification
-  GET /notifications/:id - Get status
-  DELETE /notifications/:id - Cancel
-  
-Channels:
-  GET /channels - List all channels
-  GET /channels/:type - Get channel config
-  PUT /channels/:type - Update config
-  POST /channels/:type/test - Test channel
-  
-Preferences:
-  GET /preferences - Get user preferences
-  PUT /preferences - Update preferences
-  POST /preferences/unsubscribe - Opt out
-  
-Templates:
-  GET /templates - List templates
-  GET /templates/:id - Get template
-  PUT /templates/:id - Update template
-  POST /templates/test - Test render
-```
-
-### Webhook Integration
-
-#### Incoming Webhooks
-```yaml
-Status Webhooks:
-  - Delivery confirmation
-  - Failure notification
-  - Bounce handling
-  - Unsubscribe events
-  
-Format:
-  POST /webhooks/[provider]/[event]
-  Headers:
-    X-Signature: HMAC-SHA256
-    X-Event-Type: delivery.success
-  Body:
-    Standardized event payload
-```
-
----
-
-## 🤖 AI Development Guidelines (DEVELOPMENT ONLY)
-
-### ⚠️ CRITICAL: AI is for Development, NOT Required in Production
-
-**AI tools are used ONLY during development to:**
-- Generate channel integrations
-- Create notification templates
-- Build retry logic
-- Generate test cases
-- Create documentation
-
-**The production system:**
-- May or may not use AI (implementation choice)
-- All notification routing is rule-based
-- Channel selection is deterministic
-- No AI required for operation
-
-### Using AI Development Tools
-
-#### Initial Setup with AI
-```bash
-# Example using Codex
-$ codex "Implement notification system with:
-  - 30+ channels (all disabled except SMTP on test)
-  - Web UI configuration only
-  - Integrated help system
-  - Template management
-  - User preferences"
-```
-
-#### Channel Integration Generation
-```bash
-# Generate channel integration
-$ codex "Create Slack notification channel:
-  - Webhook support
-  - Rich formatting
-  - Attachment support
-  - Thread replies
-  - Retry logic
-  - Test functionality"
-
-# Generate all channel stubs
-$ codex "Generate integration stubs for all 30 channels"
-```
-
-#### Template Generation
-```bash
-# Generate responsive email template
-$ codex "Create email template with:
-  - Responsive HTML
-  - Plain text fallback
-  - Variable substitution
-  - Unsubscribe link"
-```
-
-### AI Best Practices
-
-**DO:**
-- Use AI to generate boilerplate channel integrations
-- Have AI create comprehensive test suites
-- Let AI generate template variations
-- Use AI for documentation generation
-- Generate retry logic patterns
-
-**DON'T:**
-- Rely on AI for routing decisions in production
-- Use AI for credential management
-- Let AI determine security policies
-- Generate production credentials with AI
-- Use AI for compliance decisions
-
----
-
 ## 💡 Implementation Guidelines
 
 ### Architecture Patterns
@@ -1838,8 +1371,8 @@ Plugin Architecture:
   - Interface compliance
   
 Configuration Hierarchy:
-  - Web UI (primary, persistent)
-  - Environment Variables (SMTP only, initial values)
+  - Environment Variables (SMTP only, override files)
+  - Configuration files (persistent)
   - Auto-detection (fallback)
 ```
 
@@ -1863,33 +1396,26 @@ DON'T:
 ```javascript
 // Example SMTP configuration loader
 function loadSMTPConfig() {
-  // 1. Check database for saved configuration
-  const savedConfig = database.getSMTPConfig();
-  if (savedConfig) {
-    return savedConfig;
-  }
-  
-  // 2. Check environment variables
-  const envConfig = {
-    host: process.env.SMTP_HOST || 
-          process.env.MAIL_HOST || 
-          process.env.EMAIL_HOST,
-    port: process.env.SMTP_PORT || 
-          process.env.MAIL_PORT || 
-          process.env.EMAIL_PORT,
-    username: process.env.SMTP_USERNAME || 
-             process.env.MAIL_USERNAME,
-    password: process.env.SMTP_PASSWORD || 
-             process.env.MAIL_PASSWORD,
-    // ... other fields
+  // 1. Merge configuration files (server.yml, yaml.d/, secrets.yml)
+  const fileConfig = config.get('server.notifications.email.smtp');
+
+  // 2. Environment variables override file values
+  const merged = {
+    ...fileConfig,
+    ...definedOnly({
+      host: process.env.SMTP_HOST,
+      port: process.env.SMTP_PORT,
+      username: process.env.SMTP_USERNAME,
+      password: process.env.SMTP_PASSWORD,
+      tls: process.env.SMTP_TLS,
+    }),
   };
-  
-  if (envConfig.host) {
-    // Pre-populate UI with env values
-    return { ...envConfig, source: 'environment' };
+
+  if (merged.host) {
+    return merged;
   }
-  
-  // 3. Auto-detection
+
+  // 3. Auto-detection (saves the detected host:port to server.yml)
   return autoDetectSMTP();
 }
 ```
@@ -1901,10 +1427,10 @@ Environment Variables:
   - Never log password values
   - Mask in UI display
   - Don't expose in API responses
-  - Web UI overrides take precedence
+  - Environment variables override file values
   
 Storage:
-  - Save config to database when modified
+  - Save config to the owning area file when modified (credentials to `secrets.yml`)
   - Encrypt sensitive values at rest
   - Don't write back to env vars
   - Clear separation of concerns
@@ -1953,47 +1479,7 @@ interface NotificationChannel {
 }
 ```
 
-### Testing Strategy
-
-#### Required Tests
-```yaml
-Unit Tests:
-  - Channel integrations
-  - Template rendering
-  - Retry logic
-  - Rate limiting
-  
-Integration Tests:
-  - Channel delivery
-  - Queue processing
-  - Preference management
-  - API endpoints
-  
-End-to-End Tests:
-  - Complete notification flow
-  - Multi-channel delivery
-  - Failure scenarios
-  - User preference flow
-```
-
----
-
 ## 📋 Appendix
-
-### Channel Quick Reference
-
-#### Channel Categories
-- **Email**: 1 channel (SMTP - auto-enables on test)
-- **Team Communication**: 6 channels
-- **Instant Messaging**: 8 channels  
-- **Mobile Push**: 5 channels
-- **Incident Management**: 4 channels
-- **SMS/Voice**: 4 channels
-- **Generic**: 2 channels
-
-**Total Available**: 30 channels
-**Default Enabled**: 0 (SMTP auto-enables on successful test)
-**Configuration Method**: Web UI only
 
 ### State Diagrams
 
@@ -2032,27 +1518,12 @@ NOTIF-009: Queue full
 NOTIF-010: TTL expired
 ```
 
-### Glossary
-
-- **Channel**: A communication method (email, Slack, SMS, etc.)
-- **Template**: Message format for a channel
-- **TTL**: Time-to-live for a notification
-- **DLQ**: Dead letter queue for failed messages
-- **Webhook**: HTTP callback for events
-- **Deduplication**: Preventing duplicate notifications
-- **Quiet Hours**: User's do-not-disturb period
-- **Failover**: Switching to backup channel
-- **Rate Limiting**: Controlling message frequency
-- **Batching**: Grouping notifications for efficiency
-
----
-
 ## 📝 Critical Implementation Notes
 
-1. **All Channels Disabled by Default**: System ships with 30+ channels, ALL disabled
+1. **All Channels Disabled by Default**: System ships with the full channel catalog, ALL disabled
 2. **SMTP Auto-Enables on Test**: Unique behavior - SMTP enables automatically on successful test
-3. **SMTP Environment Variables**: Optional support for standard SMTP env vars (initial values only)
-4. **Web Configuration Primary**: Web UI always takes precedence, env vars are just hints
+3. **SMTP Environment Variables**: Optional support for standard SMTP env vars (override file values)
+4. **Files Are the Source of Truth**: env vars override files; the admin UI writes the owning area file
 5. **Integrated Help Required**: All channel setup instructions in-UI with tooltips
 6. **Delivery Guarantee**: Every notification must be delivered or explicitly failed
 7. **User Control**: Clear preference management and unsubscribe options
@@ -2075,6 +1546,6 @@ NOTIF-010: TTL expired
 
 *This specification is designed to be completely implementation-agnostic and can be adapted to any technology stack, messaging requirements, or deployment environment. The notification system should integrate with your existing application while maintaining clear boundaries and separation of concerns.*
 
-*All 30+ notification channels are available but disabled by default (except SMTP which auto-enables on successful test). Configuration is done primarily through the web UI with integrated help and tooltips. SMTP uniquely supports optional environment variables following industry standards (SMTP_HOST, SMTP_PORT, etc.) for initial configuration values, though the web UI always takes precedence. No external documentation is required for channel setup.*
+*Feature template: the project's own `AI.md` and `SPEC.md` win every conflict. All notification channels are available but disabled by default (except SMTP which auto-enables on successful test). Configuration lives in `server.yml` / `yaml.d/` / `secrets.yml`, written by the admin UI with integrated help and tooltips. SMTP uniquely supports `SMTP_*` environment variables (SMTP_HOST, SMTP_PORT, etc.) that override file values. No external documentation is required for channel setup.*
 
 *AI tools can assist in development but are not required for production operation. The core notification logic is deterministic and does not require any machine learning or AI to function.*

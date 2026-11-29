@@ -39,7 +39,7 @@ Never hardcode one backend. Detect which is active on the target host before wri
 ```sh
 if \command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld; then
   FIREWALL_BACKEND="firewalld"
-elif \command -v ufw >/dev/null 2>&1 && ufw status | \grep -q "^Status: active"; then
+elif \command -v ufw >/dev/null 2>&1 && ufw status | \grep -q -- "^Status: active"; then
   FIREWALL_BACKEND="ufw"
 else
   FIREWALL_BACKEND="none"

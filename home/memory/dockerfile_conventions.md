@@ -117,7 +117,7 @@ Section headers use `=` fence comments:
 FROM casjaysdev/go:latest AS builder
 
 ARG TARGETARCH
-ARG VERSION=dev
+ARG VERSION=devel
 ARG BUILD_DATE
 ARG VCS_REF
 
@@ -141,7 +141,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build \
 ```dockerfile
 FROM alpine:latest
 
-ARG VERSION=dev
+ARG VERSION=devel
 ARG BUILD_DATE
 ARG VCS_REF
 ARG LICENSE=MIT
@@ -269,6 +269,8 @@ ENTRYPOINT [ "tini", "-p", "SIGTERM", "--", "/usr/local/bin/entrypoint.sh" ]
 - Internal port is always 80; host mapping is in `compose.yml`
 - `docker/rootfs/` mirrors Linux FHS — files placed there are `COPY`'d into the image at `/`
 - `apk add --no-cache` — never without `--no-cache`
+- **Image contract** — every shipped image (release, `:devel`, all-in-one Debian, or any other variant) installs `bash`, `curl`, `tor`, `i2pd`, `tini`, `tzdata`, and `ca-certificates` in its final stage. `tor` and `i2pd` remain installed even when I2P is opt-in; missing packages are image defects, not runtime fallbacks. Projects may add packages but must not remove these.
+- **Image check** — after each build, CI and `tests/docker.sh` verify that `bash`, `curl`, `tor`, `i2pd`, and `tini` are available in the image; fail the check when any is missing.
 - No secrets, credentials, or `.env` values baked into the image
 
 ## Non-root User
@@ -864,6 +866,7 @@ Same header format as `.gitignore`. Excludes everything that should not enter th
 .env
 app.env
 default.env
+.claude/
 .codex/
 
 # build artifacts

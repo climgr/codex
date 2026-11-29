@@ -104,8 +104,8 @@ $RECYCLE.BIN/
 Add these for projects that use them:
 
 ```gitignore
-# Docker compose local override (auto-loaded by `docker compose`, may contain sensitive data)
-docker-compose.override.yml
+# Docker Compose local override (auto-loaded by `docker compose`, may contain sensitive data)
+compose.override.yml
 
 # rootfs build directory
 rootfs
@@ -124,6 +124,7 @@ volumes/
 docker/volumes/
 
 # AI tool — Codex (personal/secret only)
+AGENTS.override.md
 .codex/config.toml
 # Codex runtime files — session data, edit history, backups, cache
 .codex/backups/
@@ -134,6 +135,19 @@ docker/volumes/
 .codex/projects/
 .codex/statsFile
 .codex/*.lock
+
+# AI tool — Claude Code (legacy project config; ignore personal/runtime data only)
+.claude/settings.local.json
+CLAUDE.local.md
+# Claude Code runtime files — session data, edit history, backups, cache
+.claude/backups/
+.claude/cache/
+.claude/file-history/
+.claude/history.jsonl
+.claude/.credentials.json
+.claude/projects/
+.claude/statsFile
+.claude/*.lock
 
 # AI tool — Cursor (personal/secret only)
 .cursor/settings.json
@@ -168,7 +182,8 @@ The same logic applies to every AI tool: **team config is committed; personal ov
 
 | Tool | Committed (team config) | Gitignored (personal / cache / secret) |
 |------|------------------------|----------------------------------------|
-| Codex | `AGENTS.md`, `.codex/agents/`, `.codex/skills/`, `.codex/hooks/` when shared by the team | personal config and credentials stay in `~/.codex/` |
+| Codex | `AGENTS.md`, `.codex/agents/`, `.codex/skills/`, `.codex/hooks/` when shared by the team | `AGENTS.override.md` and personal config/credentials stay local or in `~/.codex/` |
+| Claude Code (legacy) | `.claude/settings.json`, `.claude/CLAUDE.md`, `.claude/commands/`, `.claude/agents/`, `.claude/hooks/`, `.claude/plans/` | `.claude/settings.local.json`, `CLAUDE.local.md`, and `.claude` runtime data |
 | Cursor | `.cursor/rules/`, `.cursor/mcp.json`, `.cursorignore`, `.cursorrules` (legacy) | `.cursor/settings.json` |
 | Windsurf | `.windsurf/rules/`, `.windsurfrules`, `.codeiumignore` | `.windsurf/settings.json` |
 | Aider | `.aider.conf.yml`, `.aiderignore` | `.aider.chat.history.md`, `.aider.input.history`, `.aider.llm.history`, `.aider.tags.cache.v3/` |
@@ -177,9 +192,9 @@ The same logic applies to every AI tool: **team config is committed; personal ov
 | Codeium | `.codeiumignore` | `.codeium/` |
 | Cline / Roo | `.clinerules`, `.roomodes` | `.cline/cache/` |
 
-**Rule:** never gitignore a tool's entire directory — pinpoint only the personal/secret/cache files. Blanket-ignoring `.cursor/` or `.windsurf/` would also ignore the rules/team config that should be committed.
+**Rule:** never gitignore a tool's entire directory — pinpoint only the personal/secret/cache files. Blanket-ignoring `.claude/`, `.codex/`, `.cursor/`, or `.windsurf/` would also ignore the rules/team config that should be committed.
 
-**Codex rule:** `AGENTS.md` and any project-scoped `.codex/agents/`, `.codex/skills/`, or `.codex/hooks/` are committed when they are team policy. User-level configuration and secrets do not belong in the repository.
+**Codex rule:** `AGENTS.md` and any project-scoped `.codex/agents/`, `.codex/skills/`, or `.codex/hooks/` are committed when they are team policy. `AGENTS.override.md` is for local instructions and must be gitignored; user-level configuration and secrets do not belong in the repository.
 
 **Docker Compose and `.dockerignore` rules** are in `~/.codex/memory/dockerfile_conventions.md`.
 
@@ -214,5 +229,6 @@ dist/
 
 - `.env.example`, `.env.sample`, `app.env.example`, `app.env.sample`, `default.env.example`, `default.env.sample` — committed; they are safe templates
 - `!*/README*` — README files are always kept
+- Legacy Claude team config — `.claude/settings.json`, `.claude/CLAUDE.md`, `.claude/plans/`, `.claude/commands/`, `.claude/agents/`, `.claude/hooks/` — committed; personal settings and runtime files listed above are ignored
 - `AGENTS.md`, `.codex/agents/`, `.codex/skills/`, `.codex/hooks/` — commit only when intended as shared project policy
 - AI tool team rules — `.cursor/rules/`, `.cursorignore`, `.cursorrules`, `.windsurf/rules/`, `.windsurfrules`, `.codeiumignore`, `.aider.conf.yml`, `.aiderignore`, `.github/copilot-instructions.md`, `.continue/config.json`, `.clinerules`, `.roomodes` — committed
