@@ -65,6 +65,7 @@ LINTERS = {
     "stylelint",
     "htmlhint",
     "markdownlint",
+    "markdownlint-cli2",
     "vale",
     "yamllint",
     "actionlint",
@@ -93,6 +94,30 @@ LINTERS = {
     "kubeval",
     "checkmake",
 }
+
+
+def npx_executable(rest):
+    """Return the executable after common npx/bunx install flags."""
+    value_flags = {"--package", "-p"}
+    boolean_flags = {
+        "--yes", "-y", "--no", "--offline", "--prefer-offline", "--quiet",
+        "-q", "--bun",
+    }
+    index = 0
+    while index < len(rest):
+        token = rest[index]
+        if token == "--":
+            index += 1
+            return rest[index] if index < len(rest) else ""
+        if token in boolean_flags or token.startswith("--package="):
+            index += 1
+        elif token in value_flags:
+            index += 2
+        elif token.startswith("-"):
+            return ""
+        else:
+            return token
+    return ""
 
 
 def container_subcommand(rest):
@@ -354,6 +379,7 @@ def classify(argv):
     result = set()
 
     first = rest[0] if rest else ""
+    npx_tool = npx_executable(rest) if cmd in {"npx", "bunx"} else first
     command_label = cmd
     if cmd in SHELLS and first and not first.startswith("-"):
         command_label = os.path.basename(first).lower()
@@ -453,7 +479,7 @@ def classify(argv):
         and rest[1].startswith("test:")
     ):
         result.add("test")
-    if cmd in {"npx", "bunx"} and first in TEST_RUNNERS:
+    if cmd in {"npx", "bunx"} and npx_tool in TEST_RUNNERS:
         result.add("test")
     if cmd in {"npm", "yarn", "pnpm", "bun"} and first in {"exec", "dlx"}:
         tool_index = 1
@@ -575,7 +601,7 @@ def classify(argv):
         result.add("lint")
     if cmd == "biome" and first in {"check", "lint"}:
         result.add("lint")
-    if cmd in {"npx", "bunx"} and first == "prettier" and "--check" in rest:
+    if cmd in {"npx", "bunx"} and npx_tool == "prettier" and "--check" in rest:
         result.add("lint")
     if cmd in {"shfmt", "swiftformat"} and any(
         part in {"--diff", "--lint", "--check"} for part in rest
@@ -607,7 +633,7 @@ def classify(argv):
         result.add("lint")
     if cmd == "nix" and rest[:2] == ["flake", "check"]:
         result.add("lint")
-    if cmd in {"npx", "bunx"} and first in LINTERS:
+    if cmd in {"npx", "bunx"} and npx_tool in LINTERS:
         result.add("lint")
     if cmd in {"npm", "yarn", "pnpm", "bun"} and (
         rest[:2] == ["run", "lint"]
