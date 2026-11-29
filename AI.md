@@ -10,6 +10,7 @@ This repository is the source for user-level Codex configuration and skills. `in
 - `home/hooks.json` and `home/hooks/` — Codex lifecycle configuration and hook scripts.
 - `home/agents/*.toml` — custom Codex agent definitions.
 - `home/skills/*/SKILL.md` — Codex skills installed to `$HOME/.agents/skills/`.
+- `home/skills/asset-creation/references/casjays-image-spec.md` — authoritative CasjaysDev Brand Identity & Artwork Generation Standard v3 used by the asset-creation skill.
 - `home/memory/` — referenced convention files and their index.
 - `home/TEMPLATES/` — reusable project and feature specifications.
 - `install.sh` — clones or updates `https://github.com/climgr/codex` and deploys the Codex configuration and skills from `home/` to their user-level locations.

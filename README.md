@@ -15,6 +15,7 @@ Codex user configuration maintained by the `climgr` organization. `install.sh` d
 | `home/pretool-hook-result.py` | Converts hook denials to Codex responses and applies the explicit Bash hook bypass only to its allowlisted hooks |
 | `home/agents/` | Custom agent TOML definitions |
 | `home/skills/` | Codex skills installed into `~/.agents/skills/` |
+| `home/skills/asset-creation/` | Casjays Developments image and icon creation skill and its authoritative visual specification |
 | `home/memory/` | Convention and reference files |
 | `home/TEMPLATES/` | Project and feature specifications |
 | `install.sh` | Installs configuration into `~/.codex/` and skills into `~/.agents/skills/` |
