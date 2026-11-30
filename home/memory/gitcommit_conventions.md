@@ -32,7 +32,7 @@ Emoji map: ✨ feat · 🐛 fix · 📝 docs · 🎨 style · ♻️ refactor ·
 
 Write `{dir}/.git/COMMIT_MESS` from `git status --porcelain` + `git diff --stat` output — every changed or untracked file described; never write from memory. Re-read `COMMIT_MESS` and compare against the diff before committing — rewrite if anything is missing or wrong. Mechanically enforced by `enforce-commit-mess-coverage.sh`: `gitcommit --dir {dir} all` is blocked while any changed/untracked file in the tree lacks a `- path: change` bullet (a `- dir/: ...` bullet covers files beneath it) — especially relevant after long-running tasks, where the tree accumulates far more files than recent context remembers.
 
-`gitcommit --dir {dir} spec` commits only Markdown spec files. Never pass `-m` or `--message`; write the message in `COMMIT_MESS`.
+`gitcommit --dir {dir} spec` commits only Markdown spec files. Replace `{dir}` with a literal absolute path in each command. Shell variables such as `"$d"`, command substitutions, and unexpanded placeholders are rejected by the command-shape hook; issue one `gitcommit` command per project instead of looping over a variable. Never pass `-m` or `--message`; write the message in `COMMIT_MESS`.
 
 **Never invent a third-party role label** (`operator decision`, `owner decision`, `admin approved`, etc.) to describe who made a change. Codex runs as the user's own agent, not a separate operator/service — there is no third party. State the fact plainly instead: "removed at the user's request," "user-deleted, not a regression," or just describe the change with no attribution clause at all when the reason is self-evident from context.
 

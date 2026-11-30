@@ -124,8 +124,9 @@ spec or tracking files in the upstream tree.
   and workflow-validation Bash PreToolUse hooks for that command. Commit-shape,
   COMMIT_MESS coverage, subagent, safety, and unknown hooks still run. The
   bypass works without project instruction files. Codex sandbox and permission
-  checks are unaffected. Use `gitcommit --dir {project_dir} all` for commits;
-  the commit-shape hook still enforces this command.
+  checks are unaffected. Use `gitcommit --dir /absolute/path/to/project all`
+  for commits, substituting the literal absolute path directly. The
+  commit-shape hook rejects shell variables and unexpanded placeholders.
 
 ## Project Files and Naming
 
@@ -278,9 +279,13 @@ three or more dependencies, record the resolved order in `TODO.AI.md` or
 
 Only the primary agent handles commit preparation, gate execution, commits,
 and pushes. Subagents may not perform any part of that workflow. Use
-`gitcommit --dir {project_dir} all` as the commit and normal-push path. For
-spec-only commits or retrying an offline push, use `gitcommit --dir
-{project_dir} spec` or `gitcommit --dir {project_dir} push`. The only raw push
+`gitcommit --dir /absolute/path/to/project all` as the commit and normal-push
+path, substituting the project's literal absolute path directly in the
+command. For spec-only commits or retrying an offline push, use `gitcommit
+--dir /absolute/path/to/project spec` or `gitcommit --dir
+/absolute/path/to/project push`. Shell variables such as `"$d"`, command
+substitutions, and unexpanded placeholders are rejected; issue one command per
+project instead of looping over a variable. The only raw push
 exception is `git -C {dir} push --delete <remote> <branch>` for one named
 remote branch. Stash removal is restricted to `git -C {dir} stash drop
 stash@{n}` for one selected entry and requires explicit user authorization;
