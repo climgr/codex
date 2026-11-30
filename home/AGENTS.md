@@ -222,9 +222,9 @@ commands bounded, clean up only resources created for the task, and never
 perform broad host cleanup.
 Follow `~/.codex/memory/shell_lifetime_conventions.md` for Codex command-session
 handling, bounded waits, process deadlines, polling, and background processes.
-Only one `make` invocation may run at a time across all targets and repositories;
-wait for it to finish before starting another. `make`'s internal parallel jobs
-within that single invocation are allowed.
+Only one `make` invocation may run at a time per project; wait for it to finish
+before starting another in the same project. Different projects may run `make`
+concurrently. `make`'s internal parallel jobs within one invocation are allowed.
 Check `project_type_conventions.md` for project-specific build and test gates,
 `dockerfile_conventions.md` for build-image decisions, and
 `tempdir_conventions.md` for test and build output paths.
