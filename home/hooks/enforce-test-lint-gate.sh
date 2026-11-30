@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202611261042-git
+##@Version           :  202611292114-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -11,6 +11,7 @@
 # @@File             :  enforce-test-lint-gate.sh
 # @@Description      :  PreToolUse Bash hook: requires primary-session test/lint gate markers before the commit wrapper runs.
 # @@Changelog        :  20261009: Rely on wrapper completion markers for commands polled by session ID.
+# @@Changelog        :  20261129: Explain the project-specific spec-marker bypass when a template repo blocks gitcommit.
 # @@TODO             :  None
 # @@Other            :  Pairs with test-lint-mark.sh. TEST_LINT_GATE_OVERRIDE=1 <gitcommit ...> bypasses the gate for that one call — user-directed only, never Codex's own initiative.
 # @@Resource         :  AGENTS.md - Commit Workflow, home/hooks/test-lint-mark.sh, home/hooks/spec-guard.sh
@@ -18,9 +19,9 @@
 # @@sudo/root        :  no
 # @@Template         :  shell/bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
+# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202611261042-git"
+VERSION="202611292114-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -euo pipefail
 
@@ -372,7 +373,10 @@ for target in targets:
             blocked.append(
                 f"{project}: spec-collection project — AI.md/SPEC.md (or, for a template repo with "
                 f"neither, its root-level *.md spec file) has not been re-read this session "
-                f"(AGENTS.md's substitute for a test runner here)."
+                f"(AGENTS.md's substitute for a test runner here). The test/lint gate wrapper "
+                f"does not record this marker. Read the project spec; if the user explicitly "
+                f"directed a bypass, record this target with: CODEX_HOOK_BYPASS=1 "
+                f"SPEC_GUARD_ALLOW=1 true {project}"
             )
         continue
 
