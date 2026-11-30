@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202611261416-git
+##@Version           :  202611291416-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -11,13 +11,14 @@
 # @@File             :  spec-guard-mark.sh
 # @@Description      :  Record spec reads and explicitly user-directed spec-guard bypasses for this session
 # @@Changelog        :  realpath-normalise the recorded project path so it matches enforce-test-lint-gate.sh's realpath comparison under symlinked checkouts; accept the narrow SPEC_GUARD_ALLOW no-op command.
+# @@Changelog        :  20261129: Fall back to the hook process cwd when the payload omits cwd, so the SPEC_GUARD_ALLOW no-op can record its project marker.
 # @@Changelog        :  20261126: Treat AGENTS.override.md as meta, not as a spec-collection marker.
 # @@TODO             :
 # @@Other              :  Pairs with spec-guard.sh (checks this marker) and enforce-test-lint-gate.sh (reuses it for the spec-collection branch).
 # @@Resource         :  ~/.codex/memory/project_conventions.md
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC2034
-VERSION="202611261416-git"
+VERSION="202611291416-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 
 set -euo pipefail
@@ -57,6 +58,7 @@ spec_guard_record_project() {
 if [ "$SPEC_GUARD_MARK_TOOL_NAME" = "Bash" ]; then
   SPEC_GUARD_MARK_COMMAND=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.tool_input.command) catch "" // ""')
   SPEC_GUARD_MARK_CWD=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.cwd) catch "" // ""')
+  [ -n "$SPEC_GUARD_MARK_CWD" ] || SPEC_GUARD_MARK_CWD="$PWD"
   if [[ ! "$SPEC_GUARD_MARK_COMMAND" =~ ^(CODEX_HOOK_BYPASS=1[[:space:]]+)?SPEC_GUARD_ALLOW=1[[:space:]]+true([[:space:]]+/[A-Za-z0-9._/-]+)*$ ]]; then
     exit 0
   fi
