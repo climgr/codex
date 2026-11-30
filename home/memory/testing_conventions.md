@@ -23,6 +23,15 @@ All projects have exactly two test phases. They are distinct in purpose, command
 - **Phase 2 is manual** — never run automatically; always developer-initiated after a binary is built (`make dev` / `make local`).
 - **Both phases run in containers.** Neither runs directly on the host.
 
+### Soak Tests
+
+Soak tests are optional extended checks, not a third test phase or part of the
+automatic commit gate. A default soak run must be short: 2 minutes is preferred
+and 3 minutes is the maximum. Long soak runs, including 24-hour runs, must be
+opt-in through a clearly named target or flag, with the duration stated in the
+command documentation. Never start a long soak automatically during routine
+verification or commit preparation.
+
 ### Binary Execution Rule
 
 **Never execute a built binary directly on the host.** This applies to AI and to human-readable instructions alike.
