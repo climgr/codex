@@ -59,13 +59,13 @@ if [ "$SPEC_GUARD_MARK_TOOL_NAME" = "Bash" ]; then
   SPEC_GUARD_MARK_COMMAND=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.tool_input.command) catch "" // ""')
   SPEC_GUARD_MARK_CWD=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.cwd) catch "" // ""')
   [ -n "$SPEC_GUARD_MARK_CWD" ] || SPEC_GUARD_MARK_CWD="$PWD"
-  if [[ ! "$SPEC_GUARD_MARK_COMMAND" =~ ^(CODEX_HOOK_BYPASS=1[[:space:]]+)?SPEC_GUARD_ALLOW=1[[:space:]]+true([[:space:]]+/[A-Za-z0-9._/-]+)*$ ]]; then
+  if [[ ! "$SPEC_GUARD_MARK_COMMAND" =~ ^(BYPASS_HOOKS=1[[:space:]]+)?SPEC_GUARD_ALLOW=1[[:space:]]+true([[:space:]]+/[A-Za-z0-9._/-]+)*$ ]]; then
     exit 0
   fi
 
   read -r -a SPEC_GUARD_MARK_WORDS <<<"$SPEC_GUARD_MARK_COMMAND"
   SPEC_GUARD_MARK_FIRST_PATH=2
-  [ "${SPEC_GUARD_MARK_WORDS[0]}" = "CODEX_HOOK_BYPASS=1" ] && SPEC_GUARD_MARK_FIRST_PATH=3
+  [ "${SPEC_GUARD_MARK_WORDS[0]}" = "BYPASS_HOOKS=1" ] && SPEC_GUARD_MARK_FIRST_PATH=3
   SPEC_GUARD_MARK_TARGETS=("$SPEC_GUARD_MARK_CWD")
   for SPEC_GUARD_MARK_WORD in "${SPEC_GUARD_MARK_WORDS[@]:$SPEC_GUARD_MARK_FIRST_PATH}"; do
     [ -d "$SPEC_GUARD_MARK_WORD" ] && SPEC_GUARD_MARK_TARGETS+=("$SPEC_GUARD_MARK_WORD")

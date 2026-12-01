@@ -120,7 +120,7 @@ spec or tracking files in the upstream tree.
   `TODO.AI.md`; create that file if needed. For an explicit audit with more
   than five findings, also use `AUDIT.AI.md` as required by the audit skill.
 - When the user explicitly directs a hook bypass, prefix the one Bash command
-  with `CODEX_HOOK_BYPASS=1`. This skips the read-drift, test/lint, doc-sync,
+  with `BYPASS_HOOKS=1`. This skips the read-drift, test/lint, doc-sync,
   and workflow-validation Bash PreToolUse hooks for that command. Commit-shape,
   COMMIT_MESS coverage, subagent, safety, and unknown hooks still run. The
   bypass works without project instruction files. Codex sandbox and permission

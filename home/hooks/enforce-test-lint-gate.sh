@@ -375,7 +375,7 @@ for target in targets:
                 f"neither, its root-level *.md spec file) has not been re-read this session "
                 f"(AGENTS.md's substitute for a test runner here). The test/lint gate wrapper "
                 f"does not record this marker. Read the project spec; if the user explicitly "
-                f"directed a bypass, record this target with: CODEX_HOOK_BYPASS=1 "
+                f"directed a bypass, record this target with: BYPASS_HOOKS=1 "
                 f"SPEC_GUARD_ALLOW=1 true {project}"
             )
         continue

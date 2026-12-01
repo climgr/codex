@@ -39,7 +39,7 @@ def explicit_bypass_requested(payload, hook_name):
     return bool(
         hook_name in HOOK_BYPASS_ALLOWED_HOOKS
         and tokens
-        and tokens[0] == "CODEX_HOOK_BYPASS=1"
+        and tokens[0] == "BYPASS_HOOKS=1"
     )
 
 
