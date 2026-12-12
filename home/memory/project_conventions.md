@@ -12,7 +12,7 @@ type: user
 
 All relative file references (`AI.md`, `./src`, `./`) resolve from `$PWD`. Absolute paths (`/…`, `~…`) are taken as-is.
 
-**Project files override global:** if `{project_dir}/AGENTS.md` or `{project_dir}/AI.md` exists, it is the source of truth for that session and supersedes any global equivalent.
+**Project instructions override global defaults:** the repository's `AGENTS.md`, substantive `CLAUDE.md`, and authoritative `AI.md`, `IDEA.md`, or `SPEC.md` govern the project as described in its instruction files. Codex reads `AGENTS.md` and the specified project documents; it does not treat `CLAUDE.md` as a replacement for Codex's instruction loader.
 
 **Stay inside `{project_dir}`:** all writes and edits must target paths within `{project_dir}` unless the user explicitly names an external path. Never reach outside the project tree (e.g. `~/.codex/`, `/etc/`, another repo) on own initiative, even when a file there "should" be updated as a side effect of the task.
 
@@ -25,21 +25,31 @@ All relative file references (`AI.md`, `./src`, `./`) resolve from `$PWD`. Absol
 | **AI.md** | THE HOW — implementation spec, readonly copy of the type template (go/ or rust/). Never modified after initial copy. Placeholders resolve from IDEA.md at runtime. When the template is updated in climgr, re-copy this file — no merge needed because it was never touched. | No |
 | **SPEC.md** | Project-specific rule overrides — the only place where project rules may contradict the template or global conventions. Created at project setup (may be empty); content added only when a rule must actively differ. SPEC.md wins over AI.md which wins over global AGENTS.md. | Yes — only when adding or changing rule overrides |
 | **IDEA.md** | THE WHAT — project intent, goal, and constraints only. Never the HOW. Three required sections (see below). Its non-goals only scope optional capabilities; they never relax AI.md baseline rules. | Yes |
-| **TODO.AI.md** | AI-owned task list. Required when working on more than 2 items. Completed items are removed in the local commit that completes them, not marked done and left; see `gitcommit_conventions.md` § TODO.AI.md Completion. | Yes |
+| **TODO.AI.md** | AI-owned task list. Required when working on more than 2 items. Completed items are REMOVED in the commit that completes them (not marked done and left); rules: `gitcommit_conventions.md` § TODO.AI.md Completion. | Yes |
 | **TODO.md** | Human-owned task list; AI **must** mark done when completed (leaving unmarked is misleading), never delete/empty entries | Limited |
 | **PLAN.AI.md** | AI-owned implementation plan — delete when the work it describes is fully committed | Yes |
+| **PROMPT.md** | Optional, human-owned prompt/instructions file at the project root. AI reads and follows it; never rewrites, deletes or restructures it (writing it needs explicit user approval) | No |
 | **PLAN.md** | Human-owned plan; AI **must** mark done when completed, never delete entries or rewrite wholesale | Limited |
-| **AGENTS.md** | Short project loader pointing at AI.md and IDEA.md. Keep longer guidance in the project spec or scoped nested AGENTS.md files. | No |
+| **AGENTS.md** | Exact real-file copy of the short root `CLAUDE.md` loader, kept in sync and never a symlink | No |
+| **CLAUDE.md** | Short loader pointing at AI.md and IDEA.md. No project-specific spec or rule content. Mirrored byte-for-byte into `AGENTS.md` (a real file copy, never a symlink), kept in sync. | No |
 
 ## Rule hierarchy (highest precedence first)
 
 ```
 SPEC.md          ← project-specific rule overrides (wins over everything below)
 AI.md            ← type template (wins over global)
-Global AGENTS.md ← baseline for all projects
+Global config    ← ~/.codex/ (AGENTS.md, memory, settings, agents, skills, hooks), ~/.agents/ and the like; the fallback for work with no project spec
 ```
 
-SPEC.md > AI.md > global AGENTS.md. When files conflict, fix the lower-precedence file.
+SPEC.md > AI.md > any global configuration. When files conflict, fix the lower-precedence file. `IDEA.md` never overrides any of them.
+
+**Project specifications outrank global defaults where applicable, while current user instructions and platform safety controls remain in force:**
+- **Conflict** — the specification wins (commit format, comment style, directory naming, build method, tool choice, output style, anything), with no question to the user and no blending of the two
+- **Silence** — a global rule applies only where the specification says nothing about the subject
+- **Never loosens** — a global file never relaxes a requirement of the specification or turns a required step into an optional one
+- **Remembered preferences** — a preference from tool memory, a cache or an earlier session is a global rule and follows the same order
+- **Not overridden** — current user instructions, system/developer instructions, Codex permission controls, and confirmation required before destructive actions
+- **Reporting** — a global rule found to contradict the specification is not followed and the global file is never edited from a project session; say so to the user in one line
 
 **If SPEC.md and AI.md conflict, SPEC.md wins — that is its purpose.**
 **No SPEC.md (or an empty one): AI.md alone is the authority.** SPEC.md is never created just to log an AI.md defect.
@@ -50,11 +60,11 @@ SPEC.md > AI.md > global AGENTS.md. When files conflict, fix the lower-precedenc
 - AI.md answers: how to build it, how to structure the code, how to test it, which tools and patterns to use
 - If content describes an implementation decision → it belongs in AI.md, not IDEA.md
 
-### AI tool config files (Codex, Cursor, Windsurf, Aider, Copilot, Continue, etc.)
+### AI tool config files (Codex, Claude Code, Cursor, Windsurf, Aider, Copilot, Continue, etc.)
 
-All AI tool configs follow the same split: **team config is committed; personal overrides, history, and cache are gitignored.** The Codex configuration uses `config.toml`; shared project guidance uses `AGENTS.md`; local instruction overrides use `AGENTS.override.md` and are gitignored. Personal overrides and runtime data are gitignored. Existing substantive `CLAUDE.md` files are legacy project instructions and must be read on demand; do not create new ones for Codex-first projects. The same rule applies to every other tool. The full per-tool table — what to commit and what to ignore — is in `~/.codex/memory/gitignore_conventions.md`.
+All AI tool configs follow the same split: **team config is committed; personal overrides, history, and cache are gitignored.** Codex uses `config.toml` and `.codex/config.toml`; Claude Code uses `.claude/settings.json` and `.claude/settings.local.json`. The same rule applies to every other tool. The full per-tool table — what to commit and what to ignore — is in `~/.codex/memory/gitignore_conventions.md`.
 
-**New project detection:** if AI.md or IDEA.md is missing → new project. Plan first: create IDEA.md, copy the type template as AI.md, create an empty SPEC.md, create a root `AGENTS.md` loader, write PLAN.AI.md and TODO.AI.md before touching code.
+**New project detection:** if AI.md or IDEA.md is missing → new project. Plan first: create IDEA.md, copy the type template as AI.md, create an empty SPEC.md, create the CLAUDE.md loader plus its AGENTS.md copy, write PLAN.AI.md and TODO.AI.md before touching code.
 
 **Partial IDEA.md:** if IDEA.md exists but is missing one or more of the three required sections, do not proceed with work — add the missing sections first. Ask the user for the missing information rather than guessing. A partial IDEA.md is treated as absent for the section(s) it is missing.
 
@@ -97,6 +107,7 @@ Placeholders in AI.md (e.g., `{project_name}`, `{PROJECT_ORG}`) are **reference 
 | `{project_org}` / `{PROJECT_ORG}` | Mutable | No |
 | `{internal_name}` / `{INTERNAL_NAME}` | **Stable** at first-time setup | Yes — config/data/cache dirs, systemd units |
 | `{internal_org}` / `{INTERNAL_ORG}` | **Stable** at first-time setup | Yes — Bundle IDs, package IDs |
+| `{maintainer_name}` / `{maintainer_email}` | Optional, from IDEA.md `## Project variables` | No — `{maintainer_name}` defaults to `{project_org}`; `{maintainer_email}` unset means every use omits the email part, nothing is invented |
 | `{plist_name}` | Derived, not stored: `io.github.{internal_org}.{internal_name}` | Yes |
 
 **internal_name and internal_org are set once (initial value = project_name/project_org) and stay stable across ordinary renames. They reset only on an explicit user-directed org/repo rename (update IDEA.md, grep every consumer, migrate on-disk paths and units) or at a fork's first setup (reset to the fork's own `{project_name}`/`{project_org}`); a reset of a shipped project must migrate on-disk identifiers.**
@@ -114,8 +125,7 @@ Placeholders in AI.md (e.g., `{project_name}`, `{PROJECT_ORG}`) are **reference 
 2. If not: detect values from directory structure (`basename "$PWD"`, `basename "$(dirname "$PWD")"`) — never guess
 3. Confirm with user before writing
 4. Create/update IDEA.md; set internal_name = project_name and internal_org = project_org (stable immediately)
-5. If an existing AGENTS.md has real project details, migrate them into IDEA.md or AI.md as appropriate, then keep the root AGENTS.md as a short loader
-6. If a substantive legacy CLAUDE.md exists, read and reconcile its project rules into AI.md, IDEA.md, or AGENTS.md as appropriate; preserve the file unless the user confirms replacing it
+5. If an existing CLAUDE.md or AGENTS.md has real project details, migrate them into IDEA.md; keep CLAUDE.md as a short loader only, and mirror the final root CLAUDE.md into AGENTS.md as an exact real-file copy
 
 ## Directory layout
 
@@ -133,18 +143,18 @@ Placeholders in AI.md (e.g., `{project_name}`, `{PROJECT_ORG}`) are **reference 
 ├── docker/
 │   ├── Dockerfile
 │   ├── Dockerfile.dev
-│   ├── compose.yml
+│   ├── docker-compose.yml
 │   └── rootfs/   # files ADDed into image, mirroring Linux FHS
 │       ├── etc/
 │       └── usr/local/bin/   # entrypoint.sh, etc.
 ├── AI.md
 ├── IDEA.md
-├── AGENTS.md     # short project loader; nested AGENTS.md files are scoped guidance
-├── CLAUDE.md     # optional legacy project instructions; do not create for Codex-first projects
+├── CLAUDE.md
+├── AGENTS.md     # real-file copy of CLAUDE.md, never a symlink
 └── ...
 ```
 
-Temp, debug, and test output: `/tmp/{project_org}/{internal_name}-XXXXXX` — never committed. (`{internal_name}` is the stable on-disk identifier, never `{project_name}` which may change.)
+Temp, debug, test output and local build output: `${TMPDIR:-$HOME/.local/tmp}/{project_org}/{internal_name}/` (runs under `runs/{internal_name}-XXXXXX`, binaries under `{go,rust}/bin` and `release`) — never in the checkout, never committed. (`{internal_name}` is the stable on-disk identifier, never `{project_name}` which may change.)
 
 ## Task dependency ordering
 
@@ -176,14 +186,7 @@ Wrong order:   1, 2, 3, a, b, c   (2 runs before its prerequisites)
 - Before task completion: check compliance against the relevant spec sections
 - When uncertain about a spec requirement: read that specific section — never guess, never rely on memory of a prior session
 
-**Hook-enforced, not just advisory:** this closes the gap where the schedule above was previously prose-only and easy to drift from.
-- **What's gated:** in any project with an `AI.md` or `SPEC.md` at its root, the `apply-patch-policy.py` PreToolUse hook blocks `apply_patch` changes to project files until `codex-read-mark.py` (PostToolUse on Read/Bash) has recorded a read of that project's `AI.md` or `SPEC.md` this session.
-- **What's exempt:** meta files (`AI.md`, `IDEA.md`, `SPEC.md`, `AGENTS.md`, `AGENTS.override.md`, `CLAUDE.md`, `CLAUDE.local.md`, `TODO(.AI).md`, `PLAN(.AI).md`, `.codex/*`, `.git/*`, etc.) — only implementation files are gated.
-- **When the marker clears:** `post-compact.sh` clears the marker on every compaction, so the spec must be re-read after each compact before edits resume.
-
-**Existence precedence in the gate:** `AI.md` (primary implementation spec) is preferred; `SPEC.md` (rule overrides) gates on its own when `AI.md` is absent. A project with neither is ungoverned and never gated, including projects that have only `AGENTS.md` or `CLAUDE.md`; not every project carries an `AI.md` or `SPEC.md`.
-
-**User-directed spec-guard bypass:** only when the user explicitly directs it, run one no-op Bash command: `BYPASS_HOOKS=1 SPEC_GUARD_ALLOW=1 true` for the current project. If a later `gitcommit --dir` targets a different project (or the command runs outside that project), include its existing absolute path, for example `BYPASS_HOOKS=1 SPEC_GUARD_ALLOW=1 true /path/to/project`. Multiple absolute project directories may be listed. The Bash PreToolUse hook records the current project and each listed directory's project marker for this session, matching the Claude hook; the bypass lasts until the next compaction. Paths must be whitespace-free shell words. The test/lint gate wrapper records only test/lint results and does not record this marker. The prefix alone does not bypass the spec guard, and the agent never requests or uses this bypass on its own initiative.
+**Codex hook enforcement:** this repository's hook configuration and `home/AGENTS.md` define the active read-drift and spec-read gates. Their triggers, marker lifetime, and bypass mechanisms are Codex-specific; do not copy Claude Code hook names or bypass prefixes. Follow the installed Codex instructions and hooks.
 
 ## Language-specific implementation rules
 

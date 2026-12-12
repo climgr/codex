@@ -15,7 +15,7 @@
 # @@Other            :
 # @@Resource         :  home/memory/project_files.md
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
+# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 VERSION="202611261039-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -332,7 +332,7 @@ LOCATION_RESTRICTED_DOCKER_BASENAMES = {
 }
 # project_files.md's documented exception scope is glob-based (Dockerfile*,
 # *compose*.y?ml), wider than the flat basename set above (e.g. it also
-# covers Dockerfile.build/Dockerfile.10-dev variant names and compose.yml
+# covers Dockerfile.build/Dockerfile.10-dev variant names and docker-compose.yml
 # without the docker- prefix) — matched separately so a name only this
 # pattern catches still goes through the same root/docker-dir gate below.
 DOCKER_BASENAME_PATTERN = re.compile(

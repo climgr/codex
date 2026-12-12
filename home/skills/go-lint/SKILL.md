@@ -22,8 +22,8 @@ GO_BUILD="${GO_BUILD:-$HOME/.cache/go-build/$PROJECT_NAME}"
 mkdir -p "$GO_CACHE" "$GO_BUILD"
 bash "$HOME/.codex/hooks/test-lint-run.sh" lint -- \
   docker run --rm \
-  --name "$PROJECT_NAME-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)" \
-  --memory=4g --cpus=2 \
+  --name "$PROJECT_NAME-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)" \
+  --memory=8g --cpus=2 \
   -v "$PROJECT_ROOT":/app \
   -v "$GO_CACHE":/usr/local/share/go/pkg/mod \
   -v "$GO_BUILD":/usr/local/share/go/cache \

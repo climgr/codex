@@ -13,12 +13,15 @@ type: user
 The ONLY acceptable temp directory structure:
 
 ```
-${TMPDIR:-/tmp}/{project_org}/{internal_name}-XXXXXX/
+${TMPDIR:-$HOME/.local/tmp}/{project_org}/{internal_name}/            # $PROJECT_TMP_DIR, the one stable project root
+${TMPDIR:-$HOME/.local/tmp}/{project_org}/{internal_name}/runs/{internal_name}-XXXXXX/   # one disposable run
 ```
 
-- `${TMPDIR:-/tmp}` — always use the OS env var; never hardcode `/tmp`
-- `{project_org}/` — organization prefix so dirs are identifiable and cleanable by project
-- `{internal_name}-XXXXXX` — project name + random suffix from `mktemp`
+- `${TMPDIR:-$HOME/.local/tmp}` — always use the env var with this fallback; never hardcode `/tmp`
+- `{project_org}/{internal_name}/` — `$PROJECT_TMP_DIR`: ONE stable root per project, never a per-run project root; identifiable and cleanable by project
+- `runs/{internal_name}-XXXXXX` (or `runs/{run-id}/`) — a disposable per-run directory, always under `$PROJECT_TMP_DIR/runs/`: let `mktemp` fill the six trailing `X` itself; the 8-character `/dev/urandom` suffix is for container, instance and VM names (`--name`), never for directories. Remove it when the run ends
+- Everything else a project keeps lives in fixed subdirectories of `$PROJECT_TMP_DIR`, never in the checkout: `go/bin/` (debug binaries), `go/release/` (production binaries), `go/mod/` and `go/build/` (Go caches), `rust/bin/`, `rust/release/`, `rust/cargo/`, `rust/rustup/`, `rust/sccache/` (Rust), `android/build/` and `android/gradle/` (Android)
+- Build output, caches and generated files are never created in the checkout (`binaries/`, `releases/`, `build/`, `dist/`, `out/`, `tmp/`, `temp/` do not exist in a project)
 
 `{internal_name}` is used (not `{project_name}`) because it is stable across ordinary project renames.
 
@@ -37,7 +40,7 @@ session directory by its exact `session_id` at its relevant lifecycle boundary w
 available, and otherwise prune stale sessions only inside the hook's own `{purpose}`
 namespace. This exception is only for hook coordination state —
 build, test, runtime, download, and other project artifacts still use the project-scoped
-`{project_org}/{internal_name}-XXXXXX/` structure above.
+`{project_org}/{internal_name}/runs/{internal_name}-XXXXXX/` structure above.
 
 ## FORBIDDEN
 
@@ -45,7 +48,9 @@ build, test, runtime, download, and other project artifacts still use the projec
 |---------|-----|
 | `/tmp/myfile` | Bare root tmp — unidentifiable, collides |
 | `/tmp/{project_name}` | Missing org prefix |
-| `mktemp -d` | No org/project structure |
+| `mktemp -d` (bare) | No org/project structure; a run dir is `mktemp -d "$PROJECT_TMP_DIR/runs/{internal_name}-XXXXXX"` |
+| `{org}/{internal_name}-XXXXXX` directly under the org dir | Per-run project root; runs live under `{internal_name}/runs/` |
+| `binaries/`, `releases/`, `build/`, `dist/`, `out/` in the checkout | Build output is `$PROJECT_TMP_DIR/{language}/bin` or `release` |
 | `/tmp/test-data/` | Generic path — not namespaced |
 | Hardcoded org name | Must be detected, never hardcoded |
 | Writing test/runtime data into project dir | Project dir = source code only |
@@ -55,41 +60,49 @@ build, test, runtime, download, and other project artifacts still use the projec
 ### Shell / Bash
 
 ```bash
-mkdir -p "${TMPDIR:-/tmp}/${PROJECT_ORG}"
-TEMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/${PROJECT_ORG}/${INTERNAL_NAME}-XXXXXX")
+mkdir -p "${TMPDIR:-$HOME/.local/tmp}/${PROJECT_ORG}/${INTERNAL_NAME}/runs"
+TEMP_DIR=$(mktemp -d "${TMPDIR:-$HOME/.local/tmp}/${PROJECT_ORG}/${INTERNAL_NAME}/runs/${INTERNAL_NAME}-XXXXXX")
 ```
 
 ### Go
 
 ```go
-base := filepath.Join(os.TempDir(), projectOrg)
-os.MkdirAll(base, 0755)
-dir, err := os.MkdirTemp(base, projectName+"-")
+root := os.Getenv("TMPDIR")
+if root == "" {
+    root = filepath.Join(os.Getenv("HOME"), ".local", "tmp")
+}
+runs := filepath.Join(root, projectOrg, internalName, "runs")
+os.MkdirAll(runs, 0755)
+dir, err := os.MkdirTemp(runs, internalName+"-")
 ```
 
-Never call `os.TempDir()` alone — always nest under `{project_org}/`.
+Never call `os.TempDir()` alone — always nest under `{project_org}/{internal_name}/runs/` (with the `$HOME/.local/tmp` fallback above).
 
 ### Rust
 
 ```rust
-let base = std::env::temp_dir().join(&project_org);
+let root = std::env::var_os("TMPDIR")
+    .map(std::path::PathBuf::from)
+    .or_else(|| std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(".local/tmp")))
+    .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "HOME is not set"))?;
+let base = root.join(&project_org).join(&internal_name).join("runs");
 std::fs::create_dir_all(&base)?;
 // tempfile crate:
 let dir = tempfile::Builder::new()
-    .prefix(&format!("{}-", project_name))
+    .prefix(&format!("{}-", internal_name))
     .tempdir_in(&base)?;
 ```
 
 Or without the `tempfile` crate:
 
 ```rust
-let base = std::env::temp_dir().join(&project_org);
+let base = root.join(&project_org).join(&internal_name).join("runs");
 std::fs::create_dir_all(&base)?;
-let dir = base.join(format!("{}-{}", project_name, random_suffix()));
+let dir = base.join(format!("{}-{}", internal_name, random_suffix()));
 std::fs::create_dir_all(&dir)?;
 ```
 
-Never call `std::env::temp_dir()` alone — always nest under `{project_org}/`.
+Never call `std::env::temp_dir()` alone — always nest under `{project_org}/{internal_name}/runs/` (with the `$HOME/.local/tmp` fallback above).
 
 ### Python
 
@@ -97,12 +110,13 @@ Never call `std::env::temp_dir()` alone — always nest under `{project_org}/`.
 import os
 import tempfile
 
-base = os.path.join(tempfile.gettempdir(), project_org)
+root = os.environ.get("TMPDIR") or os.path.join(os.path.expanduser("~"), ".local", "tmp")
+base = os.path.join(root, project_org, internal_name, "runs")
 os.makedirs(base, exist_ok=True)
-temp_dir = tempfile.mkdtemp(prefix=f"{project_name}-", dir=base)
+temp_dir = tempfile.mkdtemp(prefix=f"{internal_name}-", dir=base)
 ```
 
-Never call `tempfile.mkdtemp()` alone — always pass `dir=` to nest under `{project_org}/`.
+Never call `tempfile.mkdtemp()` alone — always pass `dir=` to nest under `{project_org}/{internal_name}/runs/`.
 
 ## Directory Permissions
 
@@ -119,55 +133,48 @@ In Go, `os.MkdirTemp` creates with `0700` by default — do not change this for 
 
 | OS | Default | Env var |
 |----|---------|---------|
-| Linux | `/tmp` | `$TMPDIR` |
+| Linux | `$HOME/.local/tmp` (when `$TMPDIR` is unset) | `$TMPDIR` |
 | macOS | `/var/folders/…/T/` | `$TMPDIR` |
 | Windows | `%LocalAppData%\Temp` | `%TEMP%` |
-| FreeBSD | `/tmp` | `$TMPDIR` |
+| FreeBSD | `$HOME/.local/tmp` (when `$TMPDIR` is unset) | `$TMPDIR` |
 
-Always use `${TMPDIR:-/tmp}` (shell) or `os.TempDir()` / `std::env::temp_dir()` — never hardcode the path.
+Always use `${TMPDIR:-$HOME/.local/tmp}` (shell) or the equivalent env lookup with that fallback — never hardcode `/tmp`. Configure the same absolute `TMPDIR` on every CI agent (Jenkins included); the fallback is the agent's `$HOME/.local/tmp`.
 
 ## Directory Structure Inside the Temp Root
 
 | Purpose | Pattern |
 |---------|---------|
-| Dev / test runtime | `{tempdir}/{project_org}/{internal_name}-XXXXXX/` |
-| Config volume | `{tempdir}/{project_org}/{internal_name}-XXXXXX/volumes/config/` |
-| Data volume | `{tempdir}/{project_org}/{internal_name}-XXXXXX/volumes/data/` |
-| DB volume | `{tempdir}/{project_org}/{internal_name}-XXXXXX/volumes/db/` |
-| Screenshots / downloads | `{tempdir}/{project_org}/{internal_name}-XXXXXX/` with filename |
+| Dev / test runtime | `{tempdir}/{project_org}/{internal_name}/runs/{internal_name}-XXXXXX/` |
+| Config volume | `{tempdir}/{project_org}/{internal_name}/runs/{internal_name}-XXXXXX/volumes/config/` |
+| Data volume | `{tempdir}/{project_org}/{internal_name}/runs/{internal_name}-XXXXXX/volumes/data/` |
+| DB volume | `{tempdir}/{project_org}/{internal_name}/runs/{internal_name}-XXXXXX/volumes/db/` |
+| Screenshots / downloads | `{tempdir}/{project_org}/{internal_name}/runs/{internal_name}-XXXXXX/` with filename |
 
 ## Cleanup
 
-Creation must use the namespaced structure above. Cleanup may remove a
-previously created, specifically identified task artifact directly under the
-OS temporary root (including `/tmp/` or `$HOME/.local/tmp/`) or under the
-project's namespaced temp directory. This applies to a clearly identified
-temporary artifact from another project; it need not have been created by the
-current task. Inspect each target and remove only the exact file or directory;
-never remove the temp root, organization root, all projects' directories, or
-a broad glob such as `/tmp/*`. Shared cache roots need confirmation; an exact
-generated cache target may be removed when its path and contents identify it
-as disposable. The forbidden patterns above govern where artifacts may be
-created, not cleanup of a known artifact already present there.
+Create artifacts under the required namespaced structure. Before cleanup,
+inspect each target and remove only the exact file or directory identified as
+temporary or generated cache data. Never remove a temp root, organization root,
+home directory, shared cache root, or a broad wildcard such as `/tmp/*`.
 
 ```bash
-# Inspect this project's temp root before selecting exact cleanup targets.
-ls -la "${TMPDIR:-/tmp}/${PROJECT_ORG}/"
+# Inspect the exact run directory before removing it.
+ls -la -- "$TEMP_DIR"
 
 # Remove the exact disposable directory returned by mktemp earlier in this task.
 rm -r -- "$TEMP_DIR"
 
 # Remove one specifically identified temporary file.
-rm -- "${TMPDIR:-/tmp}/known-task-artifact.log"
+rm -- "$TEMP_FILE"
 ```
 
 ## AI-Specific Rules
 
 - **NEVER** create or modify files in the project directory during testing — all runtime output goes to the temp dir
 - **Coverage files are test output** — never write `coverage.out` or any coverage artifact to `$PWD`/the project tree. Where it goes depends on context:
-  - **Single container invocation** (Makefile `sh -c "…"`): use `mkdir -p "/tmp/$(PROJECTORG)"` then `COVDIR=$(mktemp -d "/tmp/$(PROJECTORG)/$(PROJECTNAME)-XXXXXX")` — `$(PROJECTORG)` and `$(PROJECTNAME)` expand at Make-time, so the full structure is available. Go: collect with `-test.gocoverdir="$COVDIR/data"` and convert with `go tool covdata textfmt -i="$COVDIR/data" -o="$COVDIR/coverage.out"` (never `-coverprofile`).
-  - **CI `container:` job** (all steps share one container instance): `mkdir -p "/tmp/${{ github.repository_owner }}"`, `COVDIR=$(mktemp -d "/tmp/${{ github.repository_owner }}/$(basename "${{ github.repository }}")-XXXXXX")`, then `echo "COVDIR=$COVDIR" >> "$GITHUB_ENV"` so subsequent steps can read it.
-  - **Multi-step `docker run` pattern** (step 1 writes via one `docker run`, step 2 reads via a separate `docker run`): `/tmp` is NOT shared across separate container invocations — write to the workspace-mounted path (e.g. `coverage.out` inside `-w /app`) so it persists between the two runs. The runner workspace is ephemeral and exempt.
-  - **On the host (outside any container)**: follow the full tempdir convention — `${TMPDIR:-/tmp}/{project_org}/{internal_name}-XXXXXX/coverage.out`.
-- **Prefer `$PWD` over `$(pwd)` in Docker `-v` flags** — this avoids unnecessary command substitution and keeps the host path explicit. In Makefiles, `$(PWD)` is the correct Makefile variable form.
+  - **Single container invocation** (Makefile `sh -c "…"`): use `mkdir -p "${TMPDIR:-$HOME/.local/tmp}/$(PROJECT_ORG)/$(INTERNAL_NAME)/runs"` then `COVDIR=$(mktemp -d "${TMPDIR:-$HOME/.local/tmp}/$(PROJECT_ORG)/$(INTERNAL_NAME)/runs/$(INTERNAL_NAME)-XXXXXX")` (inside the Makefile `sh -c` the shell `${TMPDIR…}` is written `\$${TMPDIR:-$(HOME)/.local/tmp}`) — `$(PROJECT_ORG)` and `$(INTERNAL_NAME)` expand at Make-time, so the full structure is available. Go: run `TMPDIR="$COVDIR" go test … -args -test.gocoverdir="$COVDIR/data"` and convert with `go tool covdata textfmt -i="$COVDIR/data" -o="$COVDIR/coverage.out"` (never `-coverprofile`).
+  - **CI `container:` job** (all steps share one container instance): `mkdir -p "${TMPDIR:-$HOME/.local/tmp}/${{ github.repository_owner }}/${{ env.INTERNAL_NAME }}/runs"`, `COVDIR=$(mktemp -d "${TMPDIR:-$HOME/.local/tmp}/${{ github.repository_owner }}/${{ env.INTERNAL_NAME }}/runs/${{ env.INTERNAL_NAME }}-XXXXXX")`, then `echo "COVDIR=$COVDIR" >> "$GITHUB_ENV"` so subsequent steps can read it.
+  - **Multi-step `docker run` pattern** (step 1 writes via one `docker run`, step 2 reads via a separate `docker run`): a container's own temp path is NOT shared across separate container invocations — write to the workspace-mounted path (e.g. `coverage.out` inside `-w /app`) so it persists between the two runs. The runner workspace is ephemeral and exempt.
+  - **On the host (outside any container)**: follow the full tempdir convention — `${TMPDIR:-$HOME/.local/tmp}/{project_org}/{internal_name}/runs/{internal_name}-XXXXXX/coverage.out`.
+- **`$PWD` not `$(pwd)` in docker `-v` flags** — `$(pwd)` is an unnecessary command substitution and `$PWD` keeps the host path explicit. In Makefiles, `$(PWD)` is the correct Makefile variable form.
 - For Docker Compose testing rules, see `~/.codex/memory/dockerfile_conventions.md § AI Docker Compose rules`

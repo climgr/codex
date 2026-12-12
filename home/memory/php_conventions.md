@@ -1,6 +1,6 @@
 ---
 name: PHP conventions
-description: Build system, project layout, Composer targets, and code rules for CasjaysDev PHP projects
+description: Build system, project layout, Composer targets, and code rules for PHP projects
 type: user
 ---
 
@@ -50,11 +50,12 @@ COMMIT_ID  := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo "N/A")
 
 COMPOSER_CACHE ?= $(HOME)/.cache/composer-docker
 
-DOCKER_MEM  ?= 4g
+# 8g, not 4g or 6g: a full test run is killed (exit 137) at 4g, and 6g left no headroom beside the Go vulnerability scan (it peaks near 8 GiB unbounded)
+DOCKER_MEM  ?= 8g
 DOCKER_CPUS ?= 2
 
 PHP_DOCKER := docker run --rm \
-	--name $(PROJECTNAME)-$$(tr -dc 'a-z0-9' </dev/urandom | head -c8) \
+	--name $(PROJECTNAME)-$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
 	--memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) \
 	-v $(PWD):/build \
 	-v $(COMPOSER_CACHE):/tmp/composer-cache \
@@ -79,7 +80,7 @@ PHP_DOCKER := docker run --rm \
 COMPOSER_CACHE ?= $(HOME)/.cache/composer-docker
 
 PHP_DOCKER := docker run --rm \
-	--name $(PROJECTNAME)-$$(tr -dc 'a-z0-9' </dev/urandom | head -c8) \
+	--name $(PROJECTNAME)-$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
 	--memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) \
 	-v $(PWD):/build \
 	-v $(COMPOSER_CACHE):/tmp/composer-cache \

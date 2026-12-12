@@ -177,7 +177,7 @@ default.env
 .codex/*.lock
 ```
 
-**AGENTS.md** — minimal loader:
+**CLAUDE.md and AGENTS.md** — write this minimal shared loader to `CLAUDE.md`, then copy it byte-for-byte to `AGENTS.md` as a real file (never a symlink):
 ```markdown
 # {project_name}
 

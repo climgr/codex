@@ -26,7 +26,7 @@ Never run anything directly on the host unless no lower option works. Always use
 - Only remove resources created by the current project — never `docker system prune` or broad sweeps.
 - Identify resources by name/label/prefix before removing; if uncertain, list and ask.
 - **List by pattern, remove by exact name** — list only resources whose names start with `{project_name}-` (`docker ps -a --filter "name=^{project_name}-"`, `incus list "^{project_name}-"`); verify every listed name carries the prefix, then stop or delete one exact name at a time. Never remove by pattern, use `incus stop --all`, or delete from an unfiltered list.
-- **An exited container is a leak** — it skipped `--rm`; remove it by its exact name.
+- **An exited container is a leak** — it skipped `--rm`; remove it by its exact name with `docker rm -v` so anonymous volumes are removed too.
 - **Never touch shared Incus infrastructure** — images, profiles, networks, storage pools, projects, and custom volumes the test did not create.
 - **Test scripts clean up on every exit path** — register `trap cleanup EXIT INT TERM` before starting the first container or instance, and remove only recorded names for resources created by that script (containers, sidecars, networks, and volumes).
 
@@ -60,10 +60,10 @@ Every Incus instance started by AI must follow the same naming schema as Docker 
 {project_name}-XXXX
 ```
 
-where `XXXX` is a random 8-character lowercase alphanumeric suffix — identical to the Docker `--name` convention.
+where `XXXX` is a random 8-character lowercase hexadecimal suffix — identical to the Docker `--name` convention.
 
 ```bash
-SUFFIX=$(tr -dc 'a-z0-9' </dev/urandom | head -c8)
+SUFFIX=$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)
 INSTANCE="{project_name}-${SUFFIX}"
 
 incus launch {image} "${INSTANCE}" --network {project_name}-test-net
@@ -76,7 +76,7 @@ Rules:
 - Always generate the suffix before the launch command; store it in a variable
 - The instance name is the primary key for cleanup — record it immediately after launch
 - Never use generic names (`test`, `temp`, `dev`) that cannot be traced to a project
-- In Makefile targets: `SUFFIX=$$(tr -dc 'a-z0-9' </dev/urandom | head -c8)`
+- In Makefile targets: `SUFFIX=$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)`
 - **Cap every Incus container at launch** — `-c limits.cpu=2 -c limits.memory=4GiB -c limits.cpu.priority=2`; the low CPU priority prevents tests from starving other host work
 - **Bound every `incus exec`** with `timeout {seconds}` so a hung command cannot hold the run
 
@@ -130,10 +130,10 @@ Rules:
 Every container or Incus instance started by AI must have an explicit lifetime — never leave one running indefinitely:
 
 - **Test containers / instances:** stop and remove immediately after the test completes (pass or fail)
-- **Build containers:** `--rm --name {project_name}-XXXX` on all `docker run` invocations; self-remove on exit. `XXXX` is a random 8-char lowercase alphanumeric suffix (`$(tr -dc 'a-z0-9' </dev/urandom | head -c8)`) — the suffix prevents "container name already in use" collisions when multiple agents run concurrently, and the name makes targeted cleanup (`docker stop {project_name}-XXXX`) possible when a container hangs. Never launch an unnamed container — an anonymous `--rm` container that hangs can only be found by image-grepping `docker ps`.
+- **Build containers:** `--rm --name {project_name}-XXXX` on all `docker run` invocations; self-remove on exit. `XXXX` is a random 8-character lowercase hexadecimal suffix (`$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)`) — the suffix prevents "container name already in use" collisions when multiple agents run concurrently, and the name makes targeted cleanup (`docker stop {project_name}-XXXX`) possible when a container hangs. Never launch an unnamed container — an anonymous `--rm` container that hangs can only be found by image-grepping `docker ps`.
 - **Incus instances:** `incus launch {image} {project_name}-XXXX`; `incus delete --force {project_name}-XXXX` when done; same 8-char random suffix convention as Docker
 - **Long-running service containers (integration tests):** set a `--stop-timeout` and enforce it; if a container has not exited within 60s of `docker stop`, force-kill with `docker kill`
-- **`--rm` exception for multi-container/multi-instance integration testing:** `--rm` (Docker) is required on every build/one-off/unit-test container, no exception. It is optional only on a **detached** (`-d`/`--detach`) container that is part of a comprehensive integration test — e.g. a server container a client container or test suite talks to across several steps. A crashed `--rm` container is wiped before its logs/state can be inspected, which is what makes that kind of testing "impossible" with `--rm` forced; enforced by `enforce-docker-rm.sh`, which exempts `--rm` only when `-d`/`--detach` is present. `--name` stays mandatory in every case, exempt or not. Anything launched without `--rm` still must be torn down explicitly (`docker rm`/`docker rm -f`) once inspection is done, before the task ends — the exception drops the auto-remove flag, never the cleanup obligation. Incus instances are unaffected here: they were never required to pass an ephemeral (`--ephemeral`/`-e`) flag, so a persistent test instance already follows this same "keep it for inspection, delete it explicitly when done" pattern with no hook change needed.
+- **`--rm` exception for multi-container/multi-instance integration testing:** `--rm` (Docker) is required on every build/one-off/unit-test container, no exception. It is optional only on a **detached** (`-d`/`--detach`) container that is part of a comprehensive integration test — e.g. a server container a client container or test suite talks to across several steps. A crashed `--rm` container is wiped before its logs/state can be inspected, which is what makes that kind of testing "impossible" with `--rm` forced; enforced by `enforce-docker-rm.sh`, which exempts `--rm` only when `-d`/`--detach` is present. `--name` stays mandatory in every case, exempt or not. Anything launched without `--rm` still must be torn down explicitly (`docker rm -v`/`docker rm -f -v`) once inspection is done; `-v` removes anonymous volumes that a plain `docker rm` leaves behind. The exception drops the auto-remove flag, never the cleanup obligation. Incus instances are unaffected here: they were never required to pass an ephemeral (`--ephemeral`/`-e`) flag, so a persistent test instance already follows this same "keep it for inspection, delete it explicitly when done" pattern with no hook change needed.
 - **No containers or instances survive a session end** — everything started during a session must be stopped before the session ends
 
 If a container must remain running after the session (e.g. a dev environment started at user request), document its name/ID explicitly and tell the user — never leave one silently running.
@@ -160,8 +160,8 @@ If the image is not in the registry, do not build it inline — stop and tell th
 
 ## Docker Run Conventions
 
-- **`docker run` must use `--rm --name {project_name}-XXXX`** — every batch build/one-off/unit-test container must self-remove on exit AND carry a name for targeted cleanup. `XXXX` = random 8-char lowercase alphanumeric suffix (`$(tr -dc 'a-z0-9' </dev/urandom | head -c8)`; in Makefiles: `$$(tr -dc 'a-z0-9' </dev/urandom | head -c8)`). The random suffix makes concurrent runs collision-free, and `docker stop {project_name}-XXXX` / `docker ps --filter name={project_name}-` gives precise cleanup without broad sweeps. Never use `-it` for batch commands (breaks CI — no TTY); `-it` is only for interactive shells. **Exception:** a detached (`-d`/`--detach`) container in a multi-container integration test may omit `--rm` (see "Container / Instance Lifetime" above) — `--name` is still required.
-- **Resource limits on all toolchain containers** — always pass `--memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS)` where both vars default to `4g` and `2` respectively (overrideable per project or per machine), plus `--cpu-shares=$(DOCKER_CPU_SHARES)` (default `256`), `--no-healthcheck`, and a `timeout -k 30 $(DOCKER_TIMEOUT)` prefix (default `3600` seconds). One container per Makefile target: run the whole sequence in one `sh -c`, never a container per step or platform. These caps prevent concurrent Codex sessions and agents from exhausting host resources.
+- **`docker run` must use `--rm --name {project_name}-XXXX`** — every batch build/one-off/unit-test container must self-remove on exit AND carry a name for targeted cleanup. `XXXX` = random 8-character lowercase hexadecimal suffix (`$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)`; in Makefiles: `$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)`). The random suffix makes concurrent runs collision-free, and `docker stop {project_name}-XXXX` / `docker ps --filter name={project_name}-` gives precise cleanup without broad sweeps. Never use `-it` for batch commands (breaks CI — no TTY); `-it` is only for interactive shells. **Exception:** a detached (`-d`/`--detach`) container in a multi-container integration test may omit `--rm` (see "Container / Instance Lifetime" above) — `--name` is still required.
+- **Resource limits on all toolchain containers** — always pass `--memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS)` where both vars default to `8g` and `2` respectively (`8g` because a full test run is killed at `4g` and `6g` left no headroom beside the Go vulnerability scan; overrideable per project or per machine), plus `--cpu-shares=$(DOCKER_CPU_SHARES)` (default `256`, so a build never starves the host's other work), `--no-healthcheck` (a one-shot build container must not poll the image's service HEALTHCHECK), and a `timeout -k 30 $(DOCKER_TIMEOUT)` prefix (default `3600` seconds) so a hung step never holds a container for hours. One container per Makefile target: the whole sequence runs in one `sh -c`, never a container per step or platform. When many Codex instances each spawn multiple agents that each launch containers, the machine runs out of CPU/memory without per-container caps.
 - **Go build cache must be project-scoped** — `GO_BUILD ?= $(HOME)/.cache/go-build/$(PROJECTNAME)`. The Go compile cache (`~/.cache/go-build`) is NOT safe for concurrent writes from separate `go` processes; a shared path across projects causes corruption and stalls. The module download cache (`GO_CACHE = ~/go/pkg/mod`) IS safe to share (Go uses file locking for writes). Rust's sccache and cargo registry are also safe to share; the Cargo target dir is NOT — scope it per project (`CARGO_TARGET ?= $(HOME)/.cache/cargo-target/$(PROJECTNAME)`).
 - **Dev images: rolling tags** — never pinned
 - **Target `linux/amd64` + `linux/arm64`** by default
@@ -178,7 +178,13 @@ If the image is not in the registry, do not build it inline — stop and tell th
 - Bind to `172.17.0.1:{random_port}:{internal_port}` (Docker bridge gateway). Never `0.0.0.0`, `localhost`, or `127.0.0.x` — `0.0.0.0` exposes to all interfaces; `127.0.0.x` is host-only and excludes container-to-host reach.
 - Pick the port at runtime using `__random_port`. When the port must survive between runs — save it to the project's config file on first generation and reload on subsequent runs. Use `__save_credential` / `__load_credential` for `KEY=VALUE` stores.
 
-`compose.yml` must work out of the box with zero configuration — every settable value has a sane default as a fallback so a missing or empty `.env` never breaks the stack. Users may override any value via `.env` or environment variables; if a value is unset or misconfigured the default takes over. Never require `.env` to exist, never fail silently on a bad value.
+## Compose Test Stacks
+
+- A compose stack for testing runs from a copy of the compose file in the project temp directory (`${TMPDIR:-$HOME/.local/tmp}/{project_org}/{internal_name}/runs/{internal_name}-XXXXXX/`, volumes under that directory's `volumes/`), then `docker compose down` and removal of the run directory; see `tempdir_conventions.md`.
+- Never run docker compose in the project directory, never with `--project-directory` pointing at the project root, and never mount volumes under `{project_root}/volumes/`.
+- AI never runs a project's `docker-compose.yml` or `docker-compose.dev.yml` directly; those are human-only. The temp-directory copy is the test form.
+
+`docker-compose.yml` must work out of the box with zero configuration — every settable value has a sane default as a fallback so a missing or empty `.env` never breaks the stack. Users may override any value via `.env` or environment variables; if a value is unset or misconfigured the default takes over. Never require `.env` to exist, never fail silently on a bad value.
 
 ## Reverse Proxy
 

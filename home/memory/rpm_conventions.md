@@ -1,8 +1,10 @@
 ---
 name: RPM packaging conventions
-description: Spec file structure, build workflow, signing, and repo layout for CasjaysDev RPM packages
+description: Spec file structure, build workflow, signing, and repo layout for RPM packages
 type: user
 ---
+
+Placeholders used below come from the project's IDEA.md `## Project variables` and are never invented: `{packager_name}`, `{packager_email}`, `{distro_name}` (the dist-tag and repo label), `{org}` (the GitHub/SourceForge org) and `{build_image}` (the mock-based build image).
 
 ## Directory Layout
 
@@ -21,7 +23,7 @@ type: user
   {ARCH}/debug/                          # debuginfo/debugsource
 
 ~/Documents/builds/sourceforge/RHEL/el{VER}/{ARCH}/
-  casjay/    os/    langs/    databases/
+  {distro_name}/    os/    langs/    databases/
   infra/     extras/   kernel/   debug/   testing/   empty/
 ```
 
@@ -37,10 +39,10 @@ Full config — install to `~/.rpmmacros` on any build host or inside any build 
 ```
 %global debug_package  %{nil}
 
-%distroname           casjay
-%packager             CasjaysDev
-%_gpg_name            CasjaysDev RPM Dev <rpm-devel@casjaysdev.pro>
-%vendor               %packager http://github.com/rpm-devel
+%distroname           {distro_name}
+%packager             {packager_name}
+%_gpg_name            {packager_name} <{packager_email}>
+%vendor               %packager http://github.com/{org}
 
 %_minorver            .3.4
 %_pdistro             %distroname
@@ -124,7 +126,7 @@ allow it**. If a version cannot be supported (missing dep, incompatible
 runtime), skip it with a `%if` conditional and a comment explaining why.
 Never silently drop a version.
 
-All builds run inside `ghcr.io/rpm-devel/build:latest` using `mock`.
+All builds run inside `{build_image}` using `mock`.
 EOL targets use the `eol/` prefix — their repos have moved to archive
 locations but builds are still fully required for security and bug fixes.
 
@@ -160,7 +162,7 @@ Recommends: {optional-dep}
 
 ## Build — Docker Container
 
-Builds always run inside `ghcr.io/rpm-devel/build:latest` using `mock`.
+Builds always run inside `{build_image}` using `mock`.
 Never run `rpmbuild` directly on the host. All tools are pre-installed —
 no container setup step is needed.
 
@@ -207,12 +209,12 @@ the target's mock config defines (including EPEL for EL targets).
 # 1. Start the build container (interactive)
 docker run --rm \
   --privileged \
-  --name rpmbuild-{name}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8) \
+  --name rpmbuild-{name}-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
   -v "$HOME/rpmbuild:/root/rpmbuild" \
   -v "$HOME/Documents/builds:/root/Documents/builds" \
   -v "$HOME/.rpmmacros:/root/.rpmmacros:ro" \
   -v "$HOME/.gnupg:/root/.gnupg:ro" \
-  ghcr.io/rpm-devel/build:latest bash
+  {build_image} bash
 
 # 2. Inside the container — download sources and build SRPM
 spectool -g -R ~/rpmbuild/{name}/{name}.spec
@@ -245,26 +247,26 @@ Pass either a `.spec` or a `.src.rpm` as the CMD:
 # From a spec file — entrypoint runs spectool + rpmbuild -bs, then mock --rebuild
 docker run --rm \
   --privileged \
-  --name rpmbuild-{name}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8) \
+  --name rpmbuild-{name}-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
   -v "$HOME/rpmbuild:/root/rpmbuild" \
   -v "$HOME/Documents/builds:/root/Documents/builds" \
   -v "$HOME/.rpmmacros:/root/.rpmmacros:ro" \
   -v "$HOME/.gnupg:/root/.gnupg:ro" \
   -e RPM_TARGET=almalinux-9-x86_64 \
-  -e RPM_GPG_KEY_ID="CasjaysDev RPM Dev <rpm-devel@casjaysdev.pro>" \
-  ghcr.io/rpm-devel/build:latest \
+  -e RPM_GPG_KEY_ID="{packager_name} <{packager_email}>" \
+  {build_image} \
   /root/rpmbuild/SPECS/{name}.spec
 
 # From a pre-built SRPM — passed directly to mock --rebuild
 docker run --rm \
   --privileged \
-  --name rpmbuild-{name}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8) \
+  --name rpmbuild-{name}-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
   -v "$HOME/rpmbuild:/root/rpmbuild" \
   -v "$HOME/Documents/builds:/root/Documents/builds" \
   -v "$HOME/.rpmmacros:/root/.rpmmacros:ro" \
   -v "$HOME/.gnupg:/root/.gnupg:ro" \
   -e RPM_TARGET=almalinux-9-x86_64 \
-  ghcr.io/rpm-devel/build:latest \
+  {build_image} \
   /root/rpmbuild/SRPMS/{name}-{version}*.src.rpm
 ```
 
@@ -278,9 +280,9 @@ All failures are hard errors (exit 1) — EOL targets are no exception.
 
 ```sh
 # Inside the container
-# → .3.4.casjay.el9 (or .fcNN for Fedora)
+# → .3.4.{distro_name}.el9 (or .fcNN for Fedora)
 rpm --eval '%dist'
-# → CasjaysDev RPM Dev <rpm-devel@casjaysdev.pro>
+# → {packager_name} <{packager_email}>
 rpm --eval '%_gpg_name'
 ```
 
@@ -311,18 +313,18 @@ fall back to interactive mode.
 Import the public key for local verification:
 
 ```sh
-rpm --import ~/.gnupg/RPM-GPG-KEY-casjay
+rpm --import ~/.gnupg/RPM-GPG-KEY-{distro_name}
 ```
 
 ---
 
 ## Published Repo Layout
 
-Packages are published on SourceForge at `rpm-devel.sourceforge.io/repo/`:
+Packages are published on SourceForge at `{org}.sourceforge.io/repo/`:
 
 ```
 RHEL/{VER}/{ARCH}/
-  rpms/     CasjaysDev custom-built packages
+  rpms/     Custom-built packages
   addons/   Upstream third-party mirrors (OS, langs, databases, infra)
   extras/   Community extras (EPEL, RPM Fusion, Ghettoforge, ELRepo)
   debug/    All debuginfo / debugsource RPMs
@@ -336,28 +338,28 @@ Fedora/{VER}/srpms/
 
 ### DNF repo sections and mirrorlist URLs
 
-Clients use a mirrorlist hosted in the `casjay-release` GitHub repo.
+Clients use a mirrorlist hosted in the `{distro_name}-release` GitHub repo.
 The mirrorlist resolves to SourceForge and its mirrors.
 
 | Section | mirrorlist | Contents |
 |---|---|---|
-| `casjay-rpms` | `ZREPO/RHEL/$releasever/$basearch/mirrors/rpms` | CasjaysDev-built packages |
-| `casjay-addons` | `ZREPO/RHEL/$releasever/$basearch/mirrors/addons` | Upstream third-party |
-| `casjay-extras` | `ZREPO/RHEL/$releasever/$basearch/mirrors/extras` | EPEL, RPM Fusion, Ghettoforge, ELRepo |
-| `casjay-debug` | `ZREPO/RHEL/$releasever/$basearch/mirrors/debug` | debuginfo / debugsource |
-| `casjay-sources` | `ZREPO/RHEL/$releasever/mirrors/srpms` | Source RPMs |
+| `{distro_name}-rpms` | `ZREPO/RHEL/$releasever/$basearch/mirrors/rpms` | Custom-built packages |
+| `{distro_name}-addons` | `ZREPO/RHEL/$releasever/$basearch/mirrors/addons` | Upstream third-party |
+| `{distro_name}-extras` | `ZREPO/RHEL/$releasever/$basearch/mirrors/extras` | EPEL, RPM Fusion, Ghettoforge, ELRepo |
+| `{distro_name}-debug` | `ZREPO/RHEL/$releasever/$basearch/mirrors/debug` | debuginfo / debugsource |
+| `{distro_name}-sources` | `ZREPO/RHEL/$releasever/mirrors/srpms` | Source RPMs |
 
-Full mirrorlist base URL: `https://github.com/rpm-devel/casjay-release/raw/main/`
+Full mirrorlist base URL: `https://github.com/{org}/{distro_name}-release/raw/main/`
 
-GPG key: `https://github.com/rpm-devel/casjay-release/raw/main/ZREPO/RHEL/keys/RPM-GPG-KEY-casjay`
+GPG key: `https://github.com/{org}/{distro_name}-release/raw/main/ZREPO/RHEL/keys/RPM-GPG-KEY-{distro_name}`
 
 Example repo entry:
 
 ```ini
-[casjay-rpms]
-name=Casjay RPMs - $releasever $basearch
-mirrorlist=https://github.com/rpm-devel/casjay-release/raw/main/ZREPO/RHEL/$releasever/$basearch/mirrors/rpms
-gpgkey=https://github.com/rpm-devel/casjay-release/raw/main/ZREPO/RHEL/keys/RPM-GPG-KEY-casjay
+[{distro_name}-rpms]
+name={distro_name} RPMs - $releasever $basearch
+mirrorlist=https://github.com/{org}/{distro_name}-release/raw/main/ZREPO/RHEL/$releasever/$basearch/mirrors/rpms
+gpgkey=https://github.com/{org}/{distro_name}-release/raw/main/ZREPO/RHEL/keys/RPM-GPG-KEY-{distro_name}
 enabled=1
 module_hotfixes=1
 ```
@@ -365,16 +367,14 @@ module_hotfixes=1
 ### Actual SourceForge base URLs (inside mirrorlist files)
 
 ```
-https://rpm-devel.sourceforge.io/repo/RHEL/{VER}/{ARCH}/rpms
-https://rpm-devel.sourceforge.io/repo/RHEL/{VER}/{ARCH}/addons
-https://rpm-devel.sourceforge.io/repo/RHEL/{VER}/{ARCH}/extras
-https://rpm-devel.sourceforge.io/repo/RHEL/{VER}/{ARCH}/debug
-https://rpm-devel.sourceforge.io/repo/RHEL/{VER}/srpms
+https://{org}.sourceforge.io/repo/RHEL/{VER}/{ARCH}/rpms
+https://{org}.sourceforge.io/repo/RHEL/{VER}/{ARCH}/addons
+https://{org}.sourceforge.io/repo/RHEL/{VER}/{ARCH}/extras
+https://{org}.sourceforge.io/repo/RHEL/{VER}/{ARCH}/debug
+https://{org}.sourceforge.io/repo/RHEL/{VER}/srpms
 ```
 
-Never use `sourceforge.net/projects/casjaysdev/files/` — that is incorrect.
-Never use `sourceforge.net/projects/rpm-devel/` — that is also incorrect.
-The correct host is `rpm-devel.sourceforge.io/repo/`.
+Use the project's `{org}.sourceforge.io/repo/` host, never the `sourceforge.net/projects/...` download URLs.
 
 ## Repo Creation
 
@@ -410,7 +410,7 @@ Every individual package repo (`certbot`, `cmus`, `nginx`, etc.) uses a
 ```
 
 **Never add** `SPEC/`, `SOURCES/`, `Makefile`, `IDEA.md`, `AGENTS.md`,
-`CLAUDE.md`, `AI.md`, `PLAN.md`, `TODO.AI.md`, `.github/`, or any other wrapper
+`AI.md`, `PLAN.md`, `TODO.AI.md`, `.github/`, or any other wrapper
 infrastructure to a package repo. The spec file is the source of truth.
 `spectool -g -R` fetches all `SourceN:` URLs at build time.
 
@@ -620,7 +620,7 @@ Or for custom builds:
 
 ```spec
 %changelog
-* Thu May 22 2026 CasjaysDev <rpm-devel@casjaysdev.pro> - 1.0-1
+* Thu May 22 2026 {packager_name} <{packager_email}> - 1.0-1
 - Initial package
 ```
 
@@ -696,7 +696,7 @@ Never use `BuildArch: noarch`. Every package is arch-specific.
 - **All packages signed** with `rpmsign --addsign` before publishing — unsigned packages will not install when `gpgcheck=1`
 - **Non-interactive signing** via `~/.gnupg/rpm_sign_pass.txt` and `%__gpg_sign_cmd` override in `.rpmmacros` — never rely on interactive pinentry
 - **Spec + sources under `~/rpmbuild/{name}/`** — matches `%_specdir` / `%_sourcedir`
-- **Builds always inside `ghcr.io/rpm-devel/build:latest`** — never `rpmbuild` on the host; use `mock` inside the container for all targets
+- **Builds always inside `{build_image}`** — never `rpmbuild` on the host; use `mock` inside the container for all targets
 - **`mock` requires `--privileged`** — always include it; mock creates chroots that need elevated permissions
 - **No debug subpackages** — `%global debug_package %{nil}` is set globally in `.rpmmacros`
 - **Supported versions**: RHEL/CentOS 7 through current EL, Fedora EOL (36–41) through current — build for every version the software's deps allow; skip with `%if` + comment if not
@@ -705,5 +705,5 @@ Never use `BuildArch: noarch`. Every package is arch-specific.
 - **Provides + Obsoletes always paired** — `Obsoletes:` without a matching `Provides:` is a removal not an upgrade path; never use one without the other when replacing a package
 - **Soft deps require a version guard** — `Recommends:`/`Suggests:` not available on EL7; wrap in `%if 0%{?rhel} >= 8 || 0%{?fedora}`
 - **Version-bound Obsoletes preferred** — use `Obsoletes: old-name < version` unless you own the name permanently
-- **No project meta files in package repos** — individual package repos (`certbot`, `cmus`, `nginx`, etc.) must not contain `IDEA.md`, `AGENTS.md`, legacy `CLAUDE.md`, `PLAN.md`, `TODO.AI.md`, `AI.md`, `Makefile`, `SPEC/`, `SOURCES/`, or any wrapper infrastructure. The spec file IS the source of truth. Flat layout only: `{name}.spec`, committed source tarballs, patches, and an optional `sources` lookaside file.
+- **No project meta files in package repos** — individual package repos (`certbot`, `cmus`, `nginx`, etc.) must not contain `IDEA.md`, `AGENTS.md`, `PLAN.md`, `TODO.AI.md`, `AI.md`, `Makefile`, `SPEC/`, `SOURCES/`, or any wrapper infrastructure. The spec file IS the source of truth. Flat layout only: `{name}.spec`, committed source tarballs, patches, and an optional `sources` lookaside file.
 - **Fix bogus `%changelog` dates** — whenever a spec is edited, verify every `%changelog` date has the correct weekday for that calendar date. A date with the wrong weekday is a hard error — correct it. Use `date -d "{YYYY-MM-DD}" +%a` to verify. Most common mistake: copy-pasted entries where only the date was changed but not the weekday.

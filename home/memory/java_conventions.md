@@ -1,6 +1,6 @@
 ---
 name: Java conventions
-description: Build system, project layout, Maven targets, and code rules for CasjaysDev Java projects (non-Android)
+description: Build system, project layout, Maven targets, and code rules for Java projects (non-Android)
 type: user
 ---
 
@@ -25,7 +25,7 @@ type: user
 └── AI.md
 ```
 
-Source always under `src/main/java/{package}/` — package path mirrors reverse-domain org (e.g. `pro.casjaysdev.{project_name}`). Maven's standard layout (`src/main`, `src/test`) is mandatory — never a flattened `src/` without the `main`/`test` split.
+Source always under `src/main/java/{package}/` — package path mirrors reverse-domain org (e.g. `com.example.{project_name}`). Maven's standard layout (`src/main`, `src/test`) is mandatory — never a flattened `src/` without the `main`/`test` split.
 
 ## Makefile — Standard Variables
 
@@ -46,11 +46,12 @@ COMMIT_ID  := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo "N/A")
 
 MAVEN_CACHE ?= $(HOME)/.cache/m2-docker
 
-DOCKER_MEM  ?= 4g
+# 8g, not 4g or 6g: a full test run is killed (exit 137) at 4g, and 6g left no headroom beside the Go vulnerability scan (it peaks near 8 GiB unbounded)
+DOCKER_MEM  ?= 8g
 DOCKER_CPUS ?= 2
 
 JAVA_DOCKER := docker run --rm \
-	--name $(PROJECTNAME)-$$(tr -dc 'a-z0-9' </dev/urandom | head -c8) \
+	--name $(PROJECTNAME)-$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
 	--memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) \
 	-v $(PWD):/build \
 	-v $(MAVEN_CACHE):/root/.m2 \
@@ -74,7 +75,7 @@ JAVA_DOCKER := docker run --rm \
 MAVEN_CACHE ?= $(HOME)/.cache/m2-docker
 
 JAVA_DOCKER := docker run --rm \
-	--name $(PROJECTNAME)-$$(tr -dc 'a-z0-9' </dev/urandom | head -c8) \
+	--name $(PROJECTNAME)-$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
 	--memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) \
 	-v $(PWD):/build \
 	-v $(MAVEN_CACHE):/root/.m2 \
@@ -110,7 +111,7 @@ lint:
 ```xml
 <project>
   <modelVersion>4.0.0</modelVersion>
-  <groupId>pro.casjaysdev</groupId>
+  <groupId>com.example</groupId>
   <artifactId>{project_name}</artifactId>
   <version>${env.BUILD_VERSION}</version>
   <packaging>jar</packaging>

@@ -1,6 +1,6 @@
 ---
 name: Node/TypeScript conventions
-description: Build system, project layout, Makefile targets, and code rules for CasjaysDev Node/TypeScript projects
+description: Build system, project layout, Makefile targets, and code rules for Node/TypeScript projects
 type: user
 ---
 
@@ -31,7 +31,7 @@ Source always under `src/` — never at repo root. Entry point is `src/index.ts`
 ## Makefile — Standard Variables
 
 ```makefile
-# IDEA.md project variables first (the same source as {project_name}), then the git remote, then the directory path — NEVER hardcode
+# IDEA.md project variables first (the same source as {project_name}), then the git remote, then the directory path - NEVER hardcode
 PROJECTNAME := $(shell sed -n 's/^project_name:[[:space:]]*//p' IDEA.md 2>/dev/null | head -n1 | tr -d '[:space:]')
 ifeq ($(PROJECTNAME),)
 PROJECTNAME := $(shell git remote get-url origin 2>/dev/null | sed -E 's|.*/([^/]+)$$|\1|; s|\.git$$||' || basename "$$(pwd)")
@@ -48,11 +48,12 @@ PLATFORMS  ?= linux/amd64,linux/arm64
 
 NPM_CACHE ?= $(HOME)/.npm
 
-DOCKER_MEM  ?= 4g
+# 8g, not 4g or 6g: a full test run is killed (exit 137) at 4g, and 6g left no headroom beside the Go vulnerability scan (it peaks near 8 GiB unbounded)
+DOCKER_MEM  ?= 8g
 DOCKER_CPUS ?= 2
 
 NODE_DOCKER := docker run --rm \
-	--name $(PROJECTNAME)-$$(tr -dc 'a-z0-9' </dev/urandom | head -c8) \
+	--name $(PROJECTNAME)-$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
 	--memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) \
 	-v $(PWD):/build \
 	-v $(NPM_CACHE):/root/.npm \
@@ -76,11 +77,12 @@ NODE_DOCKER := docker run --rm \
 ```makefile
 NPM_CACHE ?= $(HOME)/.npm
 
-DOCKER_MEM  ?= 4g
+# 8g, not 4g or 6g: a full test run is killed (exit 137) at 4g, and 6g left no headroom beside the Go vulnerability scan (it peaks near 8 GiB unbounded)
+DOCKER_MEM  ?= 8g
 DOCKER_CPUS ?= 2
 
 NODE_DOCKER := docker run --rm \
-	--name $(PROJECTNAME)-$$(tr -dc 'a-z0-9' </dev/urandom | head -c8) \
+	--name $(PROJECTNAME)-$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
 	--memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) \
 	-v $(PWD):/build \
 	-v $(NPM_CACHE):/root/.npm \
@@ -109,8 +111,8 @@ test:
 
 dev:
 	@mkdir -p $(NPM_CACHE)
-	@mkdir -p "$${TMPDIR:-/tmp}/$(PROJECTORG)" && \
-		BUILD_DIR=$$(mktemp -d "$${TMPDIR:-/tmp}/$(PROJECTORG)/$(PROJECTNAME)-XXXXXX") && \
+	@mkdir -p "$${TMPDIR:-$(HOME)/.local/tmp}/$(PROJECTORG)/$(PROJECTNAME)/runs" && \
+		BUILD_DIR=$$(mktemp -d "$${TMPDIR:-$(HOME)/.local/tmp}/$(PROJECTORG)/$(PROJECTNAME)/runs/$(PROJECTNAME)-XXXXXX") && \
 		echo "Quick dev build..." && \
 		$(NODE_DOCKER) sh -c 'npm ci && npm run build' && \
 		cp -r dist "$$BUILD_DIR/" && \

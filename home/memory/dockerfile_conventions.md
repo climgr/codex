@@ -1,6 +1,6 @@
 ---
 name: Dockerfile conventions
-description: Structure, annotations, and patterns for CasjaysDev Dockerfiles
+description: Structure, annotations, and patterns for Dockerfiles
 type: user
 ---
 
@@ -157,9 +157,9 @@ All image metadata uses OCI annotations applied via `--annotation` flags on `doc
 
 Split into static (names, URLs) and dynamic (version, date, revision) — pass both sets to every `docker buildx build` invocation:
 
-**Static annotations** (substituted from build-time variables — never hardcoded):
+**Static annotations** (substituted from build-time variables — never hardcoded; `maintainer` is `{maintainer_name}` (default `{project_org}`) and omits the ` <{maintainer_email}>` part when no email is set):
 ```
---annotation "maintainer={project_org} <{project_org}@casjay.pro>"
+--annotation "maintainer={maintainer_name} <{maintainer_email}>"
 --annotation "org.opencontainers.image.vendor={project_org}"
 --annotation "org.opencontainers.image.authors={project_org}"
 --annotation "org.opencontainers.image.title={project_name}"
@@ -189,7 +189,7 @@ Split into static (names, URLs) and dynamic (version, date, revision) — pass b
   with:
     images: ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}
     annotations: |
-      maintainer=${{ github.repository_owner }} <${{ github.repository_owner }}@casjay.pro>
+      maintainer={maintainer_name} <{maintainer_email}>
       org.opencontainers.image.vendor=${{ github.repository_owner }}
       org.opencontainers.image.authors=${{ github.repository_owner }}
       org.opencontainers.image.title=${{ github.event.repository.name }}
@@ -228,7 +228,7 @@ This ensures workflows function correctly after a fork without editing any value
 
 ```dockerfile
 # Install packages
-RUN apk add --no-cache bash tini ...
+RUN apk add --no-cache bash curl tini tor i2pd tzdata ca-certificates ...
 
 # Create runtime directories
 RUN mkdir -p /config /data/...
@@ -266,11 +266,11 @@ ENTRYPOINT [ "tini", "-p", "SIGTERM", "--", "/usr/local/bin/entrypoint.sh" ]
 
 - `tini` is always PID 1 — never use bare binary as entrypoint
 - `ENTRYPOINT` always delegates to `entrypoint.sh` — never bypass (see NEVER rules)
-- Internal port is always 80; host mapping is in `compose.yml`
+- Internal port is always 80; host mapping is in `docker-compose.yml`
 - `docker/rootfs/` mirrors Linux FHS — files placed there are `COPY`'d into the image at `/`
 - `apk add --no-cache` — never without `--no-cache`
-- **Image contract** — every shipped image (release, `:devel`, all-in-one Debian, or any other variant) installs `bash`, `curl`, `tor`, `i2pd`, `tini`, `tzdata`, and `ca-certificates` in its final stage. `tor` and `i2pd` remain installed even when I2P is opt-in; missing packages are image defects, not runtime fallbacks. Projects may add packages but must not remove these.
-- **Image check** — after each build, CI and `tests/docker.sh` verify that `bash`, `curl`, `tor`, `i2pd`, and `tini` are available in the image; fail the check when any is missing.
+- **Image contract** — EVERY image the project ships (release, `:devel`, the all-in-one Debian image, any variant) installs `bash`, `curl`, `tor`, `i2pd`, `tini`, `tzdata` and `ca-certificates` in its FINAL stage. `tor` and `i2pd` are installed even though I2P is opt-in: a missing package is an image bug, never a runtime fallback. A project may ADD packages, never remove these
+- **Image check** — after every build, CI and `tests/docker.sh` run `docker run --rm --entrypoint sh {image} -c 'for c in bash curl tor i2pd tini; do command -v "$c" || exit 1; done'` and fail on any missing command
 - No secrets, credentials, or `.env` values baked into the image
 
 ## Non-root User
@@ -283,7 +283,7 @@ RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 USER appuser
 ```
 
-If the app must bind to port 80 (or other privileged ports): use `tini` + `setcap` or remap to an unprivileged port (≥1024) inside the container and map externally via `compose.yml`. Exceptions (filesystem mounts, device access, service management) must be documented in `{project_dir}/IDEA.md`.
+If the app must bind to port 80 (or other privileged ports): use `tini` + `setcap` or remap to an unprivileged port (≥1024) inside the container and map externally via `docker-compose.yml`. Exceptions (filesystem mounts, device access, service management) must be documented in `{project_dir}/IDEA.md`.
 
 ## entrypoint.sh
 
@@ -312,7 +312,7 @@ Rules:
 - **Same image structure as release** — not a toolchain image; the compiled binary is baked in, not mounted at runtime
 - **Binary runs in debug mode** — pass debug flags via `ENV` or `CMD`; do not change the image structure
 - **`MODE=devel`** — set via `ENV` in `Dockerfile.dev` (not the release `Dockerfile`). The application must accept `dev`, `devel`, and `development` as synonymous valid values for `MODE`
-- **Pushed to the registry** as `{project_org}/{project_name}:devel` — built by a `build-devel` **job inside the same `docker.yml`** workflow that builds the standard image (never a separate `docker-devel.yml` file). `docker.yml`'s `on:` block gains a `schedule: - cron: '0 4 * * *'` trigger alongside its existing push/tag/`workflow_dispatch` triggers; `build-devel` runs on that schedule plus every non-tag push, while `build-standard` runs on every push except the schedule event. One file, shared triggers/env/concurrency group, no duplicated workflow boilerplate. Where an all-in-one image exists (`docker/Dockerfile.aio`), it is *also* a single-file, multi-job workflow (`docker-aio.yml`) — the AIO image is the only image type that gets its own dedicated workflow file, because it is a materially different image (different base, different service composition), not just a different build mode. There is no `Dockerfile.dev.aio` by default, so `docker-aio.yml` normally has no devel job/tag unless a project explicitly adds that variant
+- **Pushed to the registry** as `{project_org}/{project_name}:devel` — built by a `build-devel` **job inside the same `docker.yml`** workflow that builds the standard image (never a separate `docker-devel.yml` file). `docker.yml`'s `on:` block gains a `schedule: - cron: '0 4 * * *'` trigger alongside its existing push/tag/`workflow_dispatch` triggers; `build-devel` runs on that schedule, `workflow_dispatch` and pushes, but only on `main` (there is no `master`, `devel`, `dev` or `beta` branch), while `build-standard` runs on every push except the schedule event. One file, shared triggers/env/concurrency group, no duplicated workflow boilerplate. Where an all-in-one image exists (`docker/Dockerfile.aio`), it is *also* a single-file, multi-job workflow (`docker-aio.yml`) — the AIO image is the only image type that gets its own dedicated workflow file, because it is a materially different image (different base, different service composition), not just a different build mode. There is no `Dockerfile.dev.aio` by default, so `docker-aio.yml` normally has no devel job/tag unless a project explicitly adds that variant
 - **No source mount, no hot-reload** — source is compiled into the image at build time; for live-reload development use the compose dev service with the `:devel` image
 - Starts with `tini → entrypoint.sh → {binary} --debug` (or equivalent debug flag for the project)
 
@@ -322,10 +322,11 @@ Rules:
 name: Docker Build
 on:
   push:
-    branches: ['**']
+    # main only: branches are local and temporary, never pushed
+    branches: [main]
     tags:
       - 'v*'
-      - '*.*.*'
+      - '*-beta'
   schedule:
     - cron: '0 4 * * *'
   workflow_dispatch:
@@ -358,11 +359,11 @@ jobs:
           file: docker/Dockerfile
           push: true
           tags: ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}:${{ steps.vars.outputs.sha_short }}
-          # + latest/version/YYMM on tag push, + beta on beta branch push
+          # + latest/version/YYMM on tag push, + beta on a *-beta tag push
 
   build-devel:
     runs-on: ubuntu-26.04
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/'))
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && (github.ref == 'refs/heads/main')
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
@@ -389,19 +390,19 @@ jobs:
 ### File locations
 
 All compose files live in `docker/`:
-- `docker/compose.yml` — production/human runtime
-- `docker/compose.dev.yml` — human development only (debug/devel; never used by AI)
-- `docker/compose.test.yml` — automated testing; AI's preferred interface is the `tests/` scripts, not invoking this file directly (see "AI Docker Compose rules" below)
+- `docker/docker-compose.yml` — production/human runtime
+- `docker/docker-compose.dev.yml` — human development only (debug/devel; never used by AI)
+- `docker/docker-compose.test.yml` — automated testing; AI's preferred interface is the `tests/` scripts, not invoking this file directly (see "AI Docker Compose rules" below)
 
 All three follow the same layout: `name:` → `x-logging` anchor → `services:` → env map → `volumes:` → `ports:` → `healthcheck:` → `depends_on:` → `networks:` → top-level `networks:` block.
 
 **Environment variables always use map style (`KEY: value`), never list style (`- KEY=value`).**
 
-**`172.17.0.1:` bind** is reserved for the http/https port publish and appears only in `compose.test.yml` and `compose.yml` (production-shaped). `compose.dev.yml` never uses it.
+**`172.17.0.1:` bind** is reserved for the http/https port publish and appears only in `docker-compose.test.yml` and `docker-compose.yml` (production-shaped). `docker-compose.dev.yml` never uses it.
 
 **`PORT: 80`** — the container's internal port is always `80`; only the published host-side port varies.
 
-**valkey (cache)** — `compose.test.yml` and `compose.yml` include a valkey cache service; `compose.dev.yml` never does.
+**valkey (cache)** — `docker-compose.test.yml` and `docker-compose.yml` include a valkey cache service; `docker-compose.dev.yml` never does.
 
 ### Volumes — path resolution
 
@@ -409,7 +410,7 @@ Compose files always use `./volumes` for bind-mount paths. `./volumes` is **rela
 
 Both `volumes/` and `docker/volumes/` are gitignored — runtime data is never committed.
 
-### Dev Compose (`compose.dev.yml`)
+### Dev Compose (`docker-compose.dev.yml`)
 
 Human debug/devel only. Uses the `:devel` image (built from `docker/Dockerfile.dev`). `DEBUG` on, `MODE: dev`, no `172.17.0.1:` bind, no valkey.
 
@@ -455,7 +456,7 @@ networks:
     external: false
 ```
 
-### Production Compose (`compose.yml`)
+### Production Compose (`docker-compose.yml`)
 
 No `DEBUG`/`MODE` vars. Uses `172.17.0.1:` bind and valkey.
 
@@ -482,7 +483,6 @@ services:
     environment:
       PORT: 80
       TZ: ${TZ:-America/New_York}
-      CONTAINER_NAME: {name}-app
       HOSTNAME: ${BASE_HOST_NAME:-$HOSTNAME}
       CACHE_URL: valkey://{name}-cache:6379
     volumes:
@@ -529,8 +529,8 @@ networks:
 
 - **Name for the app, not the role** — VMs, containers, and compose project names use the application name: `ci` → `jenkins`, `rpm` → `albs`.
 - **Compose dirs follow the app** — `/srv/root/compose/{app}`, e.g. `/srv/root/compose/stats` → `/srv/root/compose/umami`; the `name:`, network, and volume paths use the same name.
-- **Vhost files are `{fqdn}.conf` with the full extension** — non-wildcard: `ci.casjay.cc.conf`; wildcard (`*.{domain}`, `*.{fqdn}`): `rpm-devel.cc.conf`. Never drop the TLD.
-- **Compose file name is `compose.yml`** — always `compose.yml` (and `compose.dev.yml`, `compose.test.yml`, `compose.traefik.yml`, `compose.tunnel.yml` for variants), never `docker-compose.yml` or `docker-compose.yaml`, on hosts under `/srv/root/compose/{app}/` and in tracked copies
+- **Vhost files are `{fqdn}.conf` with the full extension** — non-wildcard: `ci.example.com.conf`; wildcard (`*.{domain}`, `*.{fqdn}`): `example.com.conf`. Never drop the TLD.
+- **Deployed-host compose file name is `compose.yml`** (a project repo's own `docker/` files use `docker-compose*.yml`, per the climgr templates) — on hosts, always `compose.yml` (and `compose.dev.yml`, `compose.test.yml`, `compose.traefik.yml`, `compose.tunnel.yml` for variants), never `docker-compose.yml` or `docker-compose.yaml`, on hosts under `/srv/root/compose/{app}/` and in tracked copies
 - **IPv6 networks** — a compose network whose stack publishes ports to the internet sets `enable_ipv6: true` with a unique ULA `ipam` subnet (`fd00:5a:{n}::/64`) so Docker NATs IPv6 with ip6tables and remote clients keep their real address (the userland proxy otherwise shows every IPv6 client as the bridge gateway); the service inside must listen on IPv6 too (MongoDB `--ipv6 --bind_ip_all`, CouchDB `bind_address = ::`)
 - **Admin accounts** — the admin user is `administrator`, with email `administrator@{fqdn}` (or `administrator@{domain}` if the fqdn is not appropriate); `APP_ADMIN_USER` defaults to `administrator`
 - **Vhost directory** — `vhosts.d` if it exists (`/etc/nginx/vhosts.d`, `/etc/httpd/conf/vhosts.d`); otherwise the distro's layout (Debian/Ubuntu nginx: `sites-available/{fqdn}.conf` plus a symlink in `sites-enabled/`).
@@ -667,13 +667,11 @@ Rules:
 - **`x-logging` anchor** — apply to all services via `logging: *default-logging`
 - **Only the base `compose.yml` publishes a port** — `compose.traefik.yml`/`compose.tunnel.yml` never carry a `ports:` block on the app service; the proxy owns ingress instead
 
-### Test Compose (`compose.test.yml`)
+### Test Compose (`docker-compose.test.yml`)
 
 Testing the built binary/server. `DEBUG` on, `MODE: dev`, `172.17.0.1:` bind, valkey included.
 
 ```yaml
-# nginx proxy address - http://172.17.0.1:{port}
-
 name: {name}
 
 x-logging: &default-logging
@@ -701,7 +699,8 @@ services:
       - ./volumes/config:/config:z
       - ./volumes/data:/data:z
     ports:
-      - "172.17.0.1:{port}:80"
+      # host port is chosen at run time by the test script (a free port in 64xxx exported as TEST_HOST_PORT), never a fixed number
+      - "172.17.0.1:${TEST_HOST_PORT}:80"
     healthcheck:
       test: ["CMD", "/usr/local/bin/{name}", "--status"]
       interval: 10s
@@ -739,7 +738,8 @@ networks:
 ```
 
 Test Compose rules:
-- AI copies `compose.test.yml` to a temp dir before running — `./volumes` resolves to `{tempdir}/volumes/`
+- The test script picks a free port in `64xxx` at run time and exports it as `TEST_HOST_PORT` before `compose up`; the test compose file never fixes a host port
+- AI copies `docker-compose.test.yml` to a temp dir before running — `./volumes` resolves to `{tempdir}/volumes/`
 - Named bridge network for all test services — never `--network host` or default bridge
 - The valkey cache service uses `tmpfs` — no persistent volume, always starts clean
 - **Dev and test use production's names**: container names (`{name}-app`, `{name}-cache`), the compose `name:` and the network are the same in every file, so the three files differ by environment variables only (plus the image tag and port binding). Dev and test never run on a production host: a shared name makes `docker compose up` there adopt and replace production's containers, so never run them on one
@@ -748,10 +748,10 @@ Test Compose rules:
 
 ### AI Docker Compose rules
 
-- **NEVER** run `docker compose up` with `compose.yml` or `compose.dev.yml` — those are human-only
+- **NEVER** run `docker compose up` with `docker-compose.yml` or `docker-compose.dev.yml` — those are human-only
 - **NEVER** mount `./volumes/` or any project-directory path at runtime when testing
-- **`tests/` scripts are AI's preferred interface for testing** — prefer the project's `tests/` directory scripts over invoking `compose.test.yml` directly; those scripts wrap the temp-dir copy/run/cleanup sequence below
-- When a direct compose invocation is unavoidable (e.g. no `tests/` script exists yet): copy `docker/compose.test.yml` to a temp dir and run from there — `./volumes` then resolves to `{tempdir}/volumes/`
+- **`tests/` scripts are AI's preferred interface for testing** — prefer the project's `tests/` directory scripts over invoking `docker-compose.test.yml` directly; those scripts wrap the temp-dir copy/run/cleanup sequence below
+- When a direct compose invocation is unavoidable (e.g. no `tests/` script exists yet): copy `docker/docker-compose.test.yml` to a temp dir and run from there — `./volumes` then resolves to `{tempdir}/volumes/`
 - **NEVER** create or modify files in the project directory during testing
 
 ---
@@ -777,7 +777,7 @@ environment:
 1. Host environment variable or shell export (set before `docker compose up`)
 2. `app.env` — app-specific overrides (KEY=VALUE, no `export`)
 3. `default.env` — global stack defaults (shell script, all vars `export`ed, sourced by composemgr)
-4. Inline `${VAR:-default}` fallback in `compose.yml`
+4. Inline `${VAR:-default}` fallback in `docker-compose.yml`
 5. Dockerfile `ENV` instruction (baked into image — lowest precedence at runtime)
 
 The stack must work at level 4 alone — all inline defaults must be sane enough to start the service without any env file.
@@ -867,7 +867,6 @@ Same header format as `.gitignore`. Excludes everything that should not enter th
 app.env
 default.env
 .claude/
-.codex/
 
 # build artifacts
 binaries/

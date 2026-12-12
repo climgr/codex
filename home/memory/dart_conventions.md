@@ -1,6 +1,6 @@
 ---
 name: Dart/Flutter conventions
-description: Build system, project layout, pub/flutter targets, and code rules for CasjaysDev Dart and Flutter projects
+description: Build system, project layout, pub/flutter targets, and code rules for Dart and Flutter projects
 type: user
 ---
 
@@ -48,11 +48,12 @@ COMMIT_ID  := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo "N/A")
 
 PUB_CACHE ?= $(HOME)/.cache/pub-docker
 
-DOCKER_MEM  ?= 4g
+# 8g, not 4g or 6g: a full test run is killed (exit 137) at 4g, and 6g left no headroom beside the Go vulnerability scan (it peaks near 8 GiB unbounded)
+DOCKER_MEM  ?= 8g
 DOCKER_CPUS ?= 2
 
 DART_DOCKER := docker run --rm \
-	--name $(PROJECTNAME)-$$(tr -dc 'a-z0-9' </dev/urandom | head -c8) \
+	--name $(PROJECTNAME)-$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
 	--memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) \
 	-v $(PWD):/build \
 	-v $(PUB_CACHE):/root/.pub-cache \
@@ -76,7 +77,7 @@ DART_DOCKER := docker run --rm \
 PUB_CACHE ?= $(HOME)/.cache/pub-docker
 
 DART_DOCKER := docker run --rm \
-	--name $(PROJECTNAME)-$$(tr -dc 'a-z0-9' </dev/urandom | head -c8) \
+	--name $(PROJECTNAME)-$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
 	--memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) \
 	-v $(PWD):/build \
 	-v $(PUB_CACHE):/root/.pub-cache \

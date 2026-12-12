@@ -21,7 +21,7 @@ CARGO_TARGET="${CARGO_TARGET:-$HOME/.cache/cargo-target/$PROJECT_NAME}"
 mkdir -p "$CARGO_CACHE" "$RUSTUP_CACHE" "$SCCACHE_CACHE" "$CARGO_TARGET"
 bash "$HOME/.codex/hooks/test-lint-run.sh" lint -- \
   timeout -k 30 600 docker run --rm --no-healthcheck \
-  --memory=4g --cpus=2 \
+  --memory=8g --cpus=2 \
   -v "$PROJECT_ROOT":/app \
   -v "$CARGO_CACHE":/usr/local/share/cargo \
   -v "$RUSTUP_CACHE":/usr/local/share/rustup \

@@ -1,6 +1,6 @@
 ---
 name: Makefile conventions
-description: Universal Makefile patterns shared across all CasjaysDev project types and languages
+description: Universal Makefile patterns shared across all project types and languages
 type: user
 ---
 
@@ -8,7 +8,7 @@ type: user
 
 - **`.PHONY` is mandatory** — declare every non-file target; prevents collision with files of the same name
 - **Never hardcode `PROJECTNAME` or `PROJECTORG`** — always infer from git remote
-- **`VERSION` for local builds only** — explicit user-set `VERSION` environment value > non-empty `release.txt` > devel rule (short commit id, or `devel` outside a Git checkout); never hardcode. CI derives versions from the pushed tag/channel and never reads `release.txt` or invokes the Makefile. See `~/.codex/memory/version_conventions.md`.
+- **`VERSION` for local builds only** — explicit `VERSION` env (user override, AI never sets it) > non-empty `release.txt` > devel rule (short commit id, `devel` outside git); never hardcode; CI never uses the Makefile or `release.txt`; see `~/.codex/memory/version_conventions.md`
 - **`@` prefix suppresses echo** — every recipe line that is not intentional debug output uses `@`
 - **`help` is always the first target** — `make` alone prints the help screen
 - **Never used in CI** — workflows run explicit commands with all env vars set; they do not call `make`
@@ -19,7 +19,7 @@ type: user
 ## Standard Variables (All Languages)
 
 ```makefile
-# IDEA.md project variables first, then the git remote, then the directory path — NEVER hardcode
+# IDEA.md project variables first (the same source as {project_name}), then the git remote, then the directory path - NEVER hardcode
 PROJECTNAME := $(shell sed -n 's/^project_name:[[:space:]]*//p' IDEA.md 2>/dev/null | head -n1 | tr -d '[:space:]')
 ifeq ($(PROJECTNAME),)
 PROJECTNAME := $(shell git remote get-url origin 2>/dev/null | sed -E 's|.*/([^/]+)$$|\1|; s|\.git$$||' || basename "$$(pwd)")
@@ -29,7 +29,7 @@ ifeq ($(PROJECTORG),)
 PROJECTORG := $(shell git remote get-url origin 2>/dev/null | sed -E 's|.*/([^/]+)/[^/]+$$|\1|' || basename "$$(dirname "$$(pwd)")")
 endif
 
-# Local builds only: VERSION env (user override, AI never sets it) > non-empty release.txt > devel rule
+# Local builds only: VERSION env (user override, AI never sets it) > non-empty release.txt > devel rule (short commit id, "devel" outside git)
 VERSION       ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || echo devel; fi)
 BUILD_EPOCH   := $(shell date -u +%s)
 BUILD_DATE    := $(shell date -u -d @$(BUILD_EPOCH) +"%Y-%m-%dT%H:%M:%SZ")
@@ -40,7 +40,7 @@ PLATFORMS     ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
 - `BUILD_EPOCH` is captured ONCE; `BUILD_DATE` (RFC 3339 UTC) is derived from it, never captured independently
 - `PLATFORMS` is space-separated (consumed by shell for-loops) across 8 OS/arch pairs: linux, darwin, windows, freebsd x amd64, arm64
-- `OFFICIAL_SITE` comes from `site.txt` (single line, URL only), else the env var, else empty — unset means unset; never inferred, invented, or replaced with an `example.com` value
+- `OFFICIAL_SITE` comes from `site.txt` (single line, URL only), else the env var, else empty — unset means unset: never inferred, never an invented or `example.com` value
 
 Use `:=` (immediate) for shell-computed values — evaluated once at parse time.
 Use `?=` for overridable variables — allows `make build VERSION=1.2.3-rc1` or `make docker PLATFORMS=linux/amd64`.
@@ -55,22 +55,22 @@ All projects define these targets (when applicable). All are `.PHONY`.
 | Target | Description |
 |--------|-------------|
 | `help` | Print target list and current version — **always first** |
-| `build` | Compile/package into `binaries/` or `dist/` |
+| `build` | Compile/package outside the checkout: `$PROJECT_TMP_DIR/{go,rust}/bin` for the Go/Rust templates, the language output path (`dist/`) elsewhere |
 | `test` | Lint + vet + test suite |
 | `dev` | Quick single-platform build into a temp dir for local testing |
 | `lint` | Linter/formatter check only (no test suite) |
-| `docker` | Build multi-arch Docker image locally (no push) |
-| `release` | Prepare release archives in `releases/`; first prerequisite is `release-check` |
-| `release-check` | Internal helper, never a workflow entry point: fails with `ERROR:` on stderr and exit `78` unless `release.txt` contains a stable `X.Y.Z` version; devel IDs and prereleases come from CI, never `make release` |
-| `beta` | Tag the current clean `main` commit `YYYYMMDDHHMMSS-beta` and push the tag; CI builds and publishes the beta |
+| `docker` | Build the host-platform Docker image locally with `--load` so the image check can run it (no push, no multi-arch: both are CI/CD's job) |
+| `release` | Prepare release artifacts in `$PROJECT_TMP_DIR/{go,rust}/release` (Go/Rust templates) or `releases/`; never tags or publishes (the stable `v{version}` tag, beta and devel releases and all publishing are CI/CD's job) |
 | `clean` | Remove build output — never source, `.git`, or base images |
+
+**Go and Rust projects (climgr templates) have exactly six targets: `build`, `test`, `release`, `docker`, `clean`, `help` — no `dev`, `local`, `beta`, `release-check`, `lint` or `all`.** Their `build` makes debug binaries and `release` production binaries; lint, secret and vulnerability scans are CI jobs (and part of `make test`), never targets. The table above applies to the other languages.
 
 ---
 
 ## `.PHONY` Declaration
 
 ```makefile
-.PHONY: help build test dev lint docker release release-check beta clean
+.PHONY: help build test dev lint docker release clean
 ```
 
 Declare all non-file targets together near the top of the Makefile (or immediately before each target group).
@@ -83,7 +83,7 @@ Declare all non-file targets together near the top of the Makefile (or immediate
 .PHONY: help
 help: ## Show this help message
 	@printf '\n\033[1;37m  %s v%s\033[0m\n\n' "$(PROJECTNAME)" "$(VERSION)"
-	@grep -E -- '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-38s\033[0m- %s\n", $$1, $$2}'
 	@printf '\n'
 ```
@@ -126,17 +126,19 @@ All build-time tool invocations run inside Docker — language files define the 
 # Shared pattern — each language substitutes its own image, cache vars, and mounts
 # ?= honors host env var override
 CACHE_DIR ?= $(HOME)/.cache/{lang}
-# Resource limits, overridable; CPU shares keep builds from starving other host work.
-DOCKER_MEM        ?= 4g
-DOCKER_CPUS       ?= 2
+# resource limits, overridable
+# 8g, not 4g or 6g: a full test run is killed (exit 137) at 4g, and 6g left no headroom beside the Go vulnerability scan (it peaks near 8 GiB unbounded)
+DOCKER_MEM  ?= 8g
+DOCKER_CPUS ?= 2
+# CPU weight under contention (Docker default 1024): a build never starves the host's other work
 DOCKER_CPU_SHARES ?= 256
-# Hard ceiling in seconds for one run, so a hung build cannot hold a container indefinitely.
-DOCKER_TIMEOUT    ?= 3600
+# hard ceiling in seconds for ONE container run, so a hung step never holds a container for hours
+DOCKER_TIMEOUT ?= 3600
 
-# Skip the toolchain image's service health check for this one-shot build container.
-# timeout -k 30 bounds the run and makes the termination signal reach the container.
+# --no-healthcheck: the toolchain image's service HEALTHCHECK must not poll a one-shot build container
+# timeout -k 30: a hung run is stopped after DOCKER_TIMEOUT seconds and the signal reaches the container
 LANG_DOCKER := timeout -k 30 $(DOCKER_TIMEOUT) docker run --rm --no-healthcheck \
-    --name $(PROJECTNAME)-$$(tr -dc 'a-z0-9' </dev/urandom | head -c8) \
+    --name $(PROJECTNAME)-$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
     --memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) --cpu-shares=$(DOCKER_CPU_SHARES) \
     -v $(PWD):/app \
     -v $(CACHE_DIR):/root/.cache/{lang} \
@@ -144,7 +146,7 @@ LANG_DOCKER := timeout -k 30 $(DOCKER_TIMEOUT) docker run --rm --no-healthcheck 
     {lang}:alpine
 ```
 
-**One container per Makefile target.** Run each target's full sequence (tidy, download, and every platform) in one `sh -c` container, never one container per step or platform. `docker buildx` uses the shared `multiarch-builder`, never a builder per project.
+**One container per Makefile target.** A target runs its whole sequence (tidy, download, every platform) in ONE `sh -c` container, never a container per step or per platform. `docker buildx` uses the single shared `multiarch-builder` builder, never one builder per project (every builder is a long-lived buildkit container).
 
 ### Cache mount rules (apply to every toolchain container)
 
@@ -170,9 +172,9 @@ LANG_DOCKER := timeout -k 30 $(DOCKER_TIMEOUT) docker run --rm --no-healthcheck 
 
 Go **primary** uses **host bind-mounts** (`GO_CACHE`, `GO_BUILD`) — always `@mkdir -p $(GO_CACHE) $(GO_BUILD)` before the docker run; **fallback** uses the `go-state` named volume (Docker creates it automatically). Rust uses **named volumes** — Docker creates them automatically; no `mkdir -p` needed. Node and Python use **host dir mounts** — always `@mkdir -p` the host dir before the docker run.
 
-- Always `--rm --name $(PROJECTNAME)-XXXX` — never leave build containers running; the name enables targeted cleanup (`docker stop $(PROJECTNAME)-XXXX`); `XXXX` is a random suffix: `$$(tr -dc 'a-z0-9' </dev/urandom | head -c8)`. Never add `-it` to batch build/test targets (breaks CI — no TTY); `-it` only on explicit interactive-shell targets (e.g. `make shell`)
+- Always `--rm --name $(PROJECTNAME)-XXXX` — never leave build containers running; the name enables targeted cleanup (`docker stop $(PROJECTNAME)-XXXX`); `XXXX` is a random suffix: `$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)`. Never add `-it` to batch build/test targets (breaks CI — no TTY); `-it` only on explicit interactive-shell targets (e.g. `make shell`)
 - Always `-w /app` — explicit working directory
-- Mount project root at `/app`; output dirs (`binaries/`, `dist/`) are subdirs of `/app`
+- Mount project root at `/app` as source; for Go/Rust also mount `$PROJECT_TMP_DIR` at the same path for build output and caches; other languages' output dirs (`dist/`) are subdirs of `/app`
 
 Language-specific Docker variables and full cache mount patterns are in each language's conventions file:
 - Go: `~/.codex/memory/go_conventions.md`
@@ -200,6 +202,6 @@ All build commands run inside Docker, so host OS differences are mostly irreleva
 - Source files (`src/`, `tests/`, `*.go`, `*.rs`, `*.ts`, `*.py`)
 - `.git/` directory
 - Base Docker images (`casjaysdev/go:latest`, `casjaysdev/rust:latest`, `node:alpine`, etc.) — only project images are cleaned
-- `AI.md`, `IDEA.md`, `AGENTS.md`, `release.txt`, `Makefile`
+- `AI.md`, `IDEA.md`, `AGENTS.md`, `release.txt` (optional), `Makefile`
 
-`clean` removes only build artifacts: `binaries/`, `releases/`, `dist/`, language caches (`target/`, `__pycache__/`, `.mypy_cache/`, `node_modules/`).
+`clean` removes only build artifacts: `$PROJECT_TMP_DIR/{go,rust}/bin` and `release` (Go/Rust templates), `dist/`, language caches (`target/`, `__pycache__/`, `.mypy_cache/`, `node_modules/`).

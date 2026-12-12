@@ -15,7 +15,7 @@
 # @@Other            :  --rm is exempt for detached (-d/--detach) containers so tests can inspect a crashed container's logs before teardown; --name stays mandatory either way
 # @@Resource         :
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
+# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 VERSION="202610070003-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -397,11 +397,11 @@ msg = (
     "Every docker container must use --rm (self-remove on exit, no orphans) and\n"
     "--name {project_name}-XXXX; every incus instance must be launched with\n"
     "an explicit {project_name}-XXXX instance name (targeted cleanup by name).\n"
-    "XXXX = random 8-char lowercase alphanumeric suffix.\n\n"
+    "XXXX = random 8-character lowercase hexadecimal suffix.\n\n"
     "--rm is only exempt for detached (-d/--detach) containers - e.g. a server\n"
     "container a client container/test talks to, kept alive so its logs/state\n"
     "can be inspected after a failure. --name is still mandatory, and anything\n"
-    "launched without --rm must still be explicitly `docker rm`'d before the\n"
+    "launched without --rm must still be explicitly `docker rm -v`'d before the\n"
     "task ends (see execution_hierarchy.md's Cleanup rules).\n\n"
     "Violating command(s):\n"
 )
@@ -410,9 +410,9 @@ for short, missing in violations:
 
 msg += (
     "\nFix patterns:\n"
-    "  docker run --rm --name \"{project_name}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)\" [OPTIONS] IMAGE [COMMAND]\n"
-    "  docker run -d --name \"{project_name}-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)\" [OPTIONS] IMAGE [COMMAND]  # integration test, --rm optional\n"
-    "  incus launch [OPTIONS] IMAGE \"$(basename \"$PWD\")-$(tr -dc 'a-z0-9' </dev/urandom | head -c8)\"\n\n"
+    "  docker run --rm --name \"{project_name}-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)\" [OPTIONS] IMAGE [COMMAND]\n"
+    "  docker run -d --name \"{project_name}-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)\" [OPTIONS] IMAGE [COMMAND]  # integration test, --rm optional\n"
+    "  incus launch [OPTIONS] IMAGE \"$(basename \"$PWD\")-$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)\"\n\n"
     "If this container must persist after the session (e.g. a user-requested dev environment),\n"
     "confirm with the user first and document the container name/ID."
 )

@@ -99,8 +99,9 @@ security assumptions, and any exceptions.)
 
 - `AI.md` is read-only during routine work
 - `IDEA.md` is where project-specific values and product rules live
-- Root and nested `AGENTS.md` files stay short and point back to `AI.md`
-- Keep root `AGENTS.md` as the project loader. Nested `AGENTS.md` files contain only guidance for their directory subtree.
+- Root `CLAUDE.md` is the short shared loader; root `AGENTS.md` is its exact
+  real-file copy, kept byte-for-byte in sync and never a symlink.
+- Keep nested `AGENTS.md` files short and scoped to their directory subtree.
 - If a loader file and `AI.md` disagree, `AI.md` wins
 - `.codex/memory/` holds durable, project-specific knowledge discovered during
   development — decisions, gotchas, conventions unique to this codebase — distinct
@@ -116,7 +117,7 @@ security assumptions, and any exceptions.)
 This is a generic template. The implementation language, toolchain, and build system are defined by `IDEA.md ## Project variables` (`language:` key). Before writing any code:
 
 1. Read `IDEA.md` to determine the language
-2. Check whether a language-specific template (`SERVER.md`, `API.md`, `HYBRID.md`, or `APPLICATION.md`) exists in `~/Projects/github/claudemgr/{language}/` and recommend upgrading AI.md to the one matching the project's shape
+2. Check whether a language-specific template (`SERVER.md`, `API.md`, `HYBRID.md`, or `APPLICATION.md`) exists in `~/Projects/github/climgr/{language}/` and recommend upgrading AI.md to the one matching the project's shape
 3. Apply the global `~/.codex/AGENTS.md` language constraints for the detected language
 4. If `language:` is missing from IDEA.md, ask — never assume
 
@@ -202,10 +203,14 @@ Update these when their subject changes:
 
 | Tool | Primary Loader | Alternate Loader |
 |------|----------------|------------------|
+| Claude Code | `CLAUDE.md` | Nested `CLAUDE.md` files along the working directory path |
 | Codex | `AGENTS.md` | Nested `AGENTS.md` files along the working directory path |
-| Other agents (Codex, Copilot, etc.) | `AGENTS.md` | - |
+| Other agents (Copilot, etc.) | `AGENTS.md` | - |
 
-**Loader rule:** loader files stay short. Long-form content belongs in `IDEA.md` (product) and `AI.md` (implementation policy). Codex loads root `AGENTS.md` and applicable nested `AGENTS.md` files from the project root to the working directory.
+**Loader rule:** root loader files stay short and carry identical content in
+`CLAUDE.md` and `AGENTS.md`. Long-form content belongs in `IDEA.md` (product)
+and `AI.md` (implementation policy). Each tool loads its own root and nested
+loader files from the project root to the working directory.
 
 ## Reuse Before Creating
 
@@ -272,9 +277,9 @@ Docker is **REQUIRED**. The language toolchain MUST NOT run on the host.
 ```text
 docker/
 ├── Dockerfile              # builds the dev/build/test image using official alpine language image
-├── compose.yml      # production/human runtime
-├── compose.dev.yml  # human development only (debug/devel)
-├── compose.test.yml # automated testing
+├── docker-compose.yml      # production/human runtime
+├── docker-compose.dev.yml  # human development only (debug/devel)
+├── docker-compose.test.yml # automated testing
 ├── entrypoint.sh           # sets non-root UID/GID, prepares cache dirs
 └── README.md               # how to build, run tests, run the app
 ```
@@ -550,14 +555,15 @@ Must contain:
 
 - [ ] `IDEA.md` created with all required sections and variables
 - [ ] `AI.md` in place (this file, or a language-specific upgrade)
-- [ ] Root `AGENTS.md` is a short loader pointing at `AI.md` and `IDEA.md`
+- [ ] Root `CLAUDE.md` is a short loader pointing at `AI.md` and `IDEA.md`
+- [ ] Root `AGENTS.md` is an exact real-file copy of `CLAUDE.md`
 - [ ] `.codex/memory/` directory exists (with an empty `MEMORY.md` index if no entries yet) and is committed, not gitignored
 - [ ] `README.md` created
 - [ ] `LICENSE.md` created (MIT + dependency attribution)
 - [ ] `.gitignore` created
 - [ ] `release.txt` is empty, missing, or holds the local-build version (optional; CI never reads it)
 - [ ] `docker/Dockerfile` created and builds successfully
-- [ ] `docker/compose.yml`, `compose.dev.yml`, `compose.test.yml` created
+- [ ] `docker/docker-compose.yml`, `docker-compose.dev.yml`, `docker-compose.test.yml` created
 - [ ] `docker/entrypoint.sh` created
 - [ ] `Makefile` created with required targets
 - [ ] CI workflow created

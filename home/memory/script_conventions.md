@@ -205,7 +205,7 @@ Place the shell flags immediately after the header block: `set -eo pipefail` for
 set -eo pipefail
 
 __cleanup() {
-  [ -n "${TEMP_DIR:-}" ] && rm -rf "${TEMP_DIR}"
+  [ -n "${TEMP_DIR:-}" ] && rm -r -- "${TEMP_DIR}"
 }
 trap '__cleanup' EXIT
 ```
@@ -238,7 +238,7 @@ set -eo pipefail
 
 TEMP_DIR=
 __cleanup() {
-  [ -n "${TEMP_DIR:-}" ] && rm -rf "${TEMP_DIR}"
+  [ -n "${TEMP_DIR:-}" ] && rm -r -- "${TEMP_DIR}"
 }
 
 # Re-raise TERM and INT so callers see 128+15 / 128+2 instead of 0
@@ -1432,7 +1432,7 @@ __random_password() {
 
 Returns a random unused port in the `62000`–`64999` range. This range avoids all commonly used service ports (8080, 3000, 5432, etc.) and is not assigned to any well-known services. Checks availability with `ss -tlnp` before returning. Loops until a free port is found. Port is detected at runtime on every call.
 
-When the port must survive between runs (idempotent script, docker-compose with a reverse proxy in front, any service where the port must stay stable), save it to the project's config file on first generation and reload it on subsequent runs. The project decides the file — `.env`, `settings.conf`, `compose.yml`, etc. Use `__save_credential` / `__load_credential` when the file is a `KEY=VALUE` store:
+When the port must survive between runs (idempotent script, docker-compose with a reverse proxy in front, any service where the port must stay stable), save it to the project's config file on first generation and reload it on subsequent runs. The project decides the file — `.env`, `settings.conf`, `docker-compose.yml`, etc. Use `__save_credential` / `__load_credential` when the file is a `KEY=VALUE` store:
 
 ```bash
 CRED_FILE="${MYSCRIPT_CONFIG_DIR:-/etc/myscript}/settings.conf"
@@ -1442,7 +1442,7 @@ MYSCRIPT_PORT="$(__load_credential "$CRED_FILE" MYSCRIPT_PORT)" || {
 }
 ```
 
-If the project writes a structured file (compose.yml, nginx.conf, etc.), generate it once with the chosen port and do not regenerate unless explicitly requested.
+If the project writes a structured file (docker-compose.yml, nginx.conf, etc.), generate it once with the chosen port and do not regenerate unless explicitly requested.
 
 ```bash
 __random_port() {

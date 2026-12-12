@@ -65,9 +65,14 @@ instead of treating them as commands. Check project documentation before
 asking about information it may already contain. Do not guess about business
 logic or product behavior.
 
+Ask when requirements are genuinely unclear; do not guess about product
+behavior, data, or business rules. Messages ending in `?` or beginning with an
+interrogative are questions: answer them instead of treating them as action
+requests unless the user also says to proceed. Resolve ordinary reversible
+implementation choices with judgment.
+
 Load `tool_conventions.md` and the matching language convention from
-`~/.codex/memory/` only when relevant. For non-trivial UI work, follow
-`ui_ux_conventions.md` and use the designer agent.
+`~/.codex/memory/` only when relevant.
 Follow `~/.codex/memory/security_conventions.md` for safety gates and
 destructive operations, and `~/.codex/memory/shell_lifetime_conventions.md` to
 bound shell commands.
@@ -95,6 +100,8 @@ spec or tracking files in the upstream tree.
 - Use spaces for indentation (2 spaces by default, 4 for Python and Rust); use
   tabs only where the file format requires them, such as Makefile recipes and
   Go source formatted by `gofmt`.
+- Use language-specific directory naming: Go source directories are singular;
+  other language source directories and tooling directories are plural.
 - Follow established standards such as POSIX exit codes, HTTP status codes,
   RFCs, semantic versioning, and ISO 8601; do not invent wire protocols. Load
   `~/.codex/memory/standards_reference.md` when the relevant standard needs
@@ -104,6 +111,9 @@ spec or tracking files in the upstream tree.
   files already being edited.
 - Search for reusable code, constants, components, and configuration before
   creating new ones.
+- Search for an existing implementation before creating a new one. See
+  `reuse_conventions.md` for functions, values, UI components, and system
+  configuration.
 - When changing a pattern or identifier, search the defined working set before
   and after the edit. Resolve every remaining match or document it as an
   intentional exception before preparing a commit.
@@ -204,6 +214,9 @@ wrapper cannot hide a host toolchain or another guarded operation.
 The PostToolUse result marker remains a fallback for commands returned directly.
 Use direct linters in the primary session; lint-agent results do not satisfy
 the commit gate.
+Define the success check before running it, verify against actual output or
+behavior, and report the command and result. Fix failures and rerun the relevant
+check; do not repeat a flaky failure without a specific hypothesis.
 
 The primary agent alone runs verification commands. Subagents must not run
 builds, tests, linters, formatters, type checks, benchmarks, or other project
@@ -220,6 +233,11 @@ toolchain images for ordinary builds, and follow the hierarchy for user-
 requested VMs or tests that require OS, kernel, or service isolation. Keep
 commands bounded, clean up only resources created for the task, and never
 perform broad host cleanup.
+Ordinary builds target `linux/amd64` and `linux/arm64` unless the project
+specification says otherwise. Use `$PWD` in Docker volume flags in shell
+commands and `$(PWD)` in Makefiles. Go Docker builds set
+`GOFLAGS=-buildvcs=false`. Keep coverage, test output, and build artifacts
+outside the checkout under the project-scoped temp root.
 Follow `~/.codex/memory/shell_lifetime_conventions.md` for Codex command-session
 handling, bounded waits, process deadlines, polling, and background processes.
 Only one `make` invocation may run at a time per project; wait for it to finish
@@ -229,6 +247,10 @@ Check `project_type_conventions.md` for project-specific build and test gates,
 `dockerfile_conventions.md` for build-image decisions, and
 `tempdir_conventions.md` for test and build output paths.
 Language-specific rules are in `~/.codex/memory/{language}_conventions.md`.
+Script-collection and spec-collection projects use their documented
+project-type gates instead of the ordinary Docker/Makefile workflow.
+Packaging projects still build in per-format containers and use format
+linters; their Makefile and CI requirements follow `project_type_conventions.md`.
 
 Stop and remove task-created containers, VMs, volumes, networks, and temporary
 files when they are no longer needed. Track each resource when it is created;
@@ -258,6 +280,13 @@ may run project validation and commit workflows, once after integrating the
 delegated work. If a check appears useful, subagents report it to the primary
 agent instead of running it. See
 `~/.codex/memory/agent_usage_conventions.md`.
+
+## UI/UX
+
+For non-trivial UI work, use the `designer` agent and follow
+`~/.codex/memory/ui_ux_conventions.md`. Support dark, light, and automatic
+themes; use shared theme tokens rather than hard-coded colors; make web UIs
+mobile-responsive.
 
 ## Autonomy
 

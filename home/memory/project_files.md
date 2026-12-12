@@ -35,7 +35,7 @@ The only exception: report-only files created by AI itself during the current se
 | `SECURITY.md` in root | Belongs in `.github/` (allowed there) |
 | `PULL_REQUEST_TEMPLATE.md` in root | Belongs in `.github/` (allowed there) |
 | `Dockerfile` in root | Belongs in `docker/Dockerfile`. **Exception:** `{project_dir}/Dockerfile*` (e.g. `Dockerfile`, `Dockerfile.build`, `Dockerfile.10-dev`) is allowed at root when the repo has no language-project manifest at root (no `go.mod`, `package.json`, `Cargo.toml`, etc.) — such a repo has no `docker/` convention to conflict with, since the whole repo IS the Docker build context. This holds for any repo shaped that way, not a fixed list of names |
-| `compose.yml` in root | Belongs in `docker/compose.yml`. **Exception:** `{project_dir}/*compose*.y?ml` (e.g. `compose.yml`, `compose.dev.yml`) is allowed at root under the same no-language-manifest exception as `Dockerfile*` above |
+| `docker-compose.yml` in root | Belongs in `docker/docker-compose.yml`. **Exception:** `{project_dir}/*compose*.y?ml` (e.g. `docker-compose.yml`, `docker-compose.dev.yml`) is allowed at root under the same no-language-manifest exception as `Dockerfile*` above |
 | `*.example.*`, `*.sample.*` | No example files — defaults are embedded in the binary. **Exception:** `.env.example`, `.env.sample`, `app.env.example`, `app.env.sample`, `default.env.example`, `default.env.sample` are allowed — they are safe templates for users to copy |
 | `server.yml`, `cli.yml` | Config files are runtime-generated, never in repo |
 | `.env`, `app.env`, `default.env` | Never committed — must always be in `.gitignore`. Use `.env.example` / `.env.sample` variants for committed templates |
@@ -83,9 +83,9 @@ Writing any of these requires explicit user confirmation first, regardless of di
 | `config/` in root | Config is embedded, runtime-generated in OS dirs |
 | `data/` in root | Data goes to OS data directory at runtime |
 | `logs/` in root | Logs go to OS log directory at runtime |
-| `tmp/`, `temp/` in root | Use `/tmp/{project_org}/{internal_name}-XXXXXX/` |
+| `tmp/`, `temp/` in root | Use `$PROJECT_TMP_DIR/runs/{run-id}/` under `${TMPDIR:-$HOME/.local/tmp}/{project_org}/{internal_name}/` |
 | `test-data/` in root | Test data goes to temp directories |
-| `build/`, `dist/`, `out/` | Use `binaries/` (gitignored) |
+| `build/`, `dist/`, `out/` | Use `$PROJECT_TMP_DIR/{language}/build/` or the language output path; never create generated output in the checkout (Go/Rust: `$PROJECT_TMP_DIR/{go,rust}/bin` and `release`) |
 | `vendor/` | Use language module system (Go modules, Cargo.lock) |
 | `node_modules/` | Never committed |
 | `lib/`, `libs/` at repo root | Use proper language package structure; `lib/` nested under `src/` or similar is acceptable |
@@ -121,18 +121,20 @@ This table covers files Codex actively manages and files with non-obvious placem
 | File / Dir | Category | Required | Purpose |
 |------------|----------|:--------:|---------|
 | `AI.md` | Spec | ✓ | Project specification (THE HOW) — readonly template copy |
-| `IDEA.md` | Spec | ✓ | Project description, variables, business logic (THE WHAT) — non-goals only scope optional capabilities; they never relax `AI.md` baseline rules |
+| `IDEA.md` | Spec | ✓ | Project description, variables, business logic (THE WHAT) — non-goals only scope optional capabilities, never relax `AI.md` baseline rules |
 | `SPEC.md` | Spec | | Project-specific rule overrides — only add content when a rule must contradict the template or global default |
-| `AGENTS.md` | Spec | ✓ | Short loader — points at `AI.md` and `IDEA.md` |
-| `CLAUDE.md` | Spec | | Legacy project instructions — Codex does not load it automatically; read substantive content when present and keep it alongside `AGENTS.md` |
+| `CLAUDE.md` | Spec | ✓ | Short loader — points at `AI.md` and `IDEA.md` |
+| `AGENTS.md` | Spec | ✓ | Exact real-file copy of `CLAUDE.md`, kept in sync, never a symlink |
+| `CLAUDE.local.md` | AI tool | | Personal Claude Code notes — gitignored, never committed |
 | `AGENTS.override.md` | AI tool | | Personal local instructions that override shared project guidance — gitignored |
 | `README.md` | Docs | ✓ | Public documentation |
 | `LICENSE.md` | Docs | ✓ | Project license + third-party attributions — not required under `~/Projects/local/system/**` (see `local_system_zone.md`) |
 | `CHANGELOG.md` | Docs | | Release history — allowed at any path (root, `.github/`, etc.) |
 | `Makefile` | Build | ✓ | Build entrypoint |
-| `release.txt` | Version | | Optional local-build version source of truth; CI derives versions independently |
+| `release.txt` | Version | | Canonical version string |
 | `version.txt` | Version | | Alias for `release.txt` — some projects use this name |
 | `site.txt` | Meta | | Official site/homepage URL |
+| `PROMPT.md` | Prompt | | Optional human-owned prompt/instructions file — AI reads and follows it, never rewrites or deletes it |
 | `PLAN.md` | Planning | | Human-owned project plan |
 | `PLAN.AI.md` | Planning | | AI-owned implementation plan — deleted once work is fully committed |
 | `TODO.md` | Planning | | Human-owned task list |
@@ -141,7 +143,7 @@ This table covers files Codex actively manages and files with non-obvious placem
 | `.gitattributes` | VCS | | Git attribute overrides (line endings, diff drivers, linguist hints) |
 | `.github/` | VCS | | GitHub-specific files (workflows, issue/PR templates, etc.) |
 | `.codex/config.toml` | AI tool | | Project-level Codex configuration |
-| `.claude/` | AI tool | | Legacy Claude Code project config, where still used: shared `settings.json`, `CLAUDE.md`, `commands/`, `agents/`, `hooks/`, and `plans/` may be committed; ignore personal settings and runtime data, and do not create it for Codex-first projects |
+| `.claude/` | AI tool | | Project-level Claude Code config — shared `settings.json` and `CLAUDE.md` may be committed; `settings.local.json` and runtime data are gitignored |
 | `.aider.conf.yml` | AI tool | | Aider config — committed |
 | `.aiderignore` | AI tool | | Aider ignore rules — committed |
 | `.cursorrules` | AI tool | | Cursor rules — committed |
@@ -190,7 +192,7 @@ This table covers files Codex actively manages and files with non-obvious placem
 
 ---
 
-## 🐳 Docker                ← only if docker/compose.yml exists
+## 🐳 Docker                ← only if docker/docker-compose.yml exists
 
 {docker compose up / pull instructions; image name; env var overrides}
 
@@ -233,7 +235,7 @@ This table covers files Codex actively manages and files with non-obvious placem
 - Description paragraph immediately follows the H1 — no section header wrapping it
 - Official site line is present only when `site.txt` exists at the project root; read it and use the URL verbatim
 - `## Install` (or equivalent production section) comes **before** `## Development` — always
-- Conditional sections (`Docker`, `Client CLI`, `Agent`) are included only when the project actually ships that component; detect by checking for `docker/compose.yml` (Docker section) and `docker/Dockerfile` (Docker build subsection); omit entirely if not applicable
+- Conditional sections (`Docker`, `Client CLI`, `Agent`) are included only when the project actually ships that component; detect by checking for `docker/docker-compose.yml` (Docker section) and `docker/Dockerfile` (Docker build subsection); omit entirely if not applicable
 - `## Development` is always the last substantive section, immediately before `## License`
 - `## License` is always the final section — omitted entirely under `~/Projects/local/system/**`, where `LICENSE.md` is not required (see `local_system_zone.md`)
 - Emojis in section headers are appropriate and encouraged; keep them consistent within a file

@@ -26,9 +26,18 @@ Never hardcode the path to `gitcommit` (e.g., `/usr/local/bin/gitcommit`).
 
 ## Message Format
 
-`{emoji} Title (≤64 chars) {emoji}` + blank line + body + `- path: change` bullets per file.
+`{emoji} {Verb} {specific subject} {emoji}` (≤64 characters including emoji;
+use an imperative verb such as Add, Fix, Remove, Rename, Replace, or Split) +
+blank line + a first paragraph explaining why + `- path: change` bullets per
+file.
 
 Emoji map: ✨ feat · 🐛 fix · 📝 docs · 🎨 style · ♻️ refactor · ⚡ perf · ✅ test · 🔧 chore · 🔒 security · 🗑️ remove · 🚀 deploy · 📦 deps
+
+A title must name the actual change and pass the `git log --oneline` test: a
+reader who has not seen the TODO list, conversation, or diff can understand what
+changed. Never use a status or bookkeeping title such as `done`, `fixes`,
+`updates`, `misc`, `wip`, `sync`, a count of completed items, or a title about
+the TODO file. The final TODO item is titled for the work it completes.
 
 Write `{dir}/.git/COMMIT_MESS` from `git status --porcelain` + `git diff --stat` output — every changed or untracked file described; never write from memory. Re-read `COMMIT_MESS` and compare against the diff before committing — rewrite if anything is missing or wrong. Mechanically enforced by `enforce-commit-mess-coverage.sh`: `gitcommit --dir {dir} all` is blocked while any changed/untracked file in the tree lacks a `- path: change` bullet (a `- dir/: ...` bullet covers files beneath it) — especially relevant after long-running tasks, where the tree accumulates far more files than recent context remembers.
 
@@ -82,7 +91,7 @@ A committed TODO file must accurately describe unfinished work at the moment of 
 | **Before every commit** | Re-read `TODO.AI.md`, `TODO.md`, and `PLAN.AI.md` when present. Confirm nothing completed remains open, nothing is marked done without implementation, and nothing was removed without being completed. Review `git diff -- TODO.AI.md`. |
 | **Subagents** | Subagents never edit or commit TODO files; the primary session does so after reviewing the diff. |
 
-Commit sequence: implement the task; update its TODO item in the same change before writing `COMMIT_MESS`; run `gitcommit`; if the local commit fails, restore the item and retry after fixing the cause. If the local commit succeeds but the push is offline, leave the item removed and push later. The commit that deletes the last item uses the title `✅ all todo items have been completed ✅` and a body summarizing the completed work.
+Commit sequence: implement the task; update its TODO item in the same change before writing `COMMIT_MESS`; run `gitcommit`; if the local commit fails, restore the item and retry after fixing the cause. If the local commit succeeds but the push is offline, leave the item removed and push later. The final TODO item commit uses a title for the work and a bullet noting that the item was removed; never use a TODO status as its title.
 
 ## Pre-Commit Gates
 
