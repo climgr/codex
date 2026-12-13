@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202611261416-git
+##@Version           :  202612131500-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -9,7 +9,8 @@
 # @@Copyright        :  Copyright: (c) 2026 Jason Hempstead, Casjays Developments
 # @@Created          :  Monday, July 20, 2026 00:00 EDT
 # @@File             :  spec-guard.sh
-# @@Description      :  PreToolUse hook: block Edit/Write on project files until AI.md/SPEC.md was read this session
+# @@Description      :  PreToolUse hook: block project edits until the current AI.md/SPEC.md was read by this session or subagent
+# @@Changelog        :  Check spec fingerprints and require a separate read marker per subagent; an explicit session bypass still covers agents.
 # @@Changelog        :  20261126: Exempt AGENTS.override.md as a local instruction file.
 # @@Changelog        :  Wrapped two long BLOCKED message strings onto multiple lines to fix line-length violations.
 # @@TODO             :
@@ -17,7 +18,7 @@
 # @@Resource         :  ~/.codex/memory/project_conventions.md
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC2034
-VERSION="202611261416-git"
+VERSION="202612131500-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 
 set -euo pipefail
@@ -39,6 +40,7 @@ fi
 
 SPEC_GUARD_FILE_PATH=$(printf '%s' "$SPEC_GUARD_INPUT" | jq -r 'try (.tool_input.file_path) catch "" // ""')
 SPEC_GUARD_SESSION_ID=$(printf '%s' "$SPEC_GUARD_INPUT" | jq -r '.session_id // ""')
+SPEC_GUARD_AGENT_ID=$(printf '%s' "$SPEC_GUARD_INPUT" | jq -r 'try (.agent_id) catch "" // ""' | tr -c 'A-Za-z0-9_\n-' '_')
 [ -z "$SPEC_GUARD_FILE_PATH" ] && exit 0
 [ -z "$SPEC_GUARD_SESSION_ID" ] && exit 0
 
@@ -62,15 +64,54 @@ if [ ! -f "$SPEC_GUARD_PROJECT/AI.md" ] && [ ! -f "$SPEC_GUARD_PROJECT/SPEC.md" 
   exit 0
 fi
 
-SPEC_GUARD_MARKER="${TMPDIR:-/tmp}/codex-hooks/spec-guard/${SPEC_GUARD_SESSION_ID}/read"
-grep -qxF -- "$SPEC_GUARD_PROJECT" "$SPEC_GUARD_MARKER" 2>/dev/null && exit 0
+SPEC_GUARD_SESSION_DIR="${TMPDIR:-/tmp}/codex-hooks/spec-guard/${SPEC_GUARD_SESSION_ID}"
+SPEC_GUARD_BYPASS_MARKER="$SPEC_GUARD_SESSION_DIR/bypass"
+grep -qxF -- "$SPEC_GUARD_PROJECT" "$SPEC_GUARD_BYPASS_MARKER" 2>/dev/null && exit 0
+
+SPEC_GUARD_BASE="$SPEC_GUARD_SESSION_DIR"
+if [ -n "$SPEC_GUARD_AGENT_ID" ]; then
+  SPEC_GUARD_BASE="$SPEC_GUARD_SESSION_DIR/agents/$SPEC_GUARD_AGENT_ID"
+fi
+SPEC_GUARD_MARKER="$SPEC_GUARD_BASE/read"
+
+if grep -qxF -- "$SPEC_GUARD_PROJECT" "$SPEC_GUARD_MARKER" 2>/dev/null; then
+  SPEC_GUARD_STORED=$(awk -F '\t' -v p="$SPEC_GUARD_PROJECT" '$1 == p {print $2; exit}' "$SPEC_GUARD_BASE/fp" 2>/dev/null || true)
+  [ -z "$SPEC_GUARD_STORED" ] && exit 0
+  command -v sha256sum >/dev/null 2>&1 || exit 0
+  SPEC_GUARD_SPECS=()
+  for SPEC_GUARD_SPEC in AI.md SPEC.md; do
+    if [ -f "$SPEC_GUARD_PROJECT/$SPEC_GUARD_SPEC" ]; then
+      SPEC_GUARD_SPECS+=("$SPEC_GUARD_PROJECT/$SPEC_GUARD_SPEC")
+    fi
+  done
+  [ "${#SPEC_GUARD_SPECS[@]}" -gt 0 ] || exit 0
+  SPEC_GUARD_CURRENT=$(cat -- "${SPEC_GUARD_SPECS[@]}" 2>/dev/null | sha256sum | cut -d' ' -f1) || exit 0
+  [ -n "$SPEC_GUARD_CURRENT" ] || exit 0
+  [ "$SPEC_GUARD_CURRENT" = "$SPEC_GUARD_STORED" ] && exit 0
+  SPEC_GUARD_MSG="BLOCKED: Spec guard — AI.md/SPEC.md changed on disk since it was read.
+project_dir: ${SPEC_GUARD_PROJECT}
+The copy in your context is stale. Read the affected section of AI.md/SPEC.md,
+say in one line what changed, then retry this edit. The user never has to
+announce a changed spec."
+  printf '%s\n' "$SPEC_GUARD_MSG"
+  printf '%s\n' "$SPEC_GUARD_MSG" >&2
+  exit 2
+fi
+
+if [ -n "$SPEC_GUARD_AGENT_ID" ] \
+  && grep -qxF -- "$SPEC_GUARD_PROJECT" "$SPEC_GUARD_SESSION_DIR/read" 2>/dev/null \
+  && ! awk -F '\t' -v p="$SPEC_GUARD_PROJECT" '$1 == p {f=1} END {exit !f}' "$SPEC_GUARD_SESSION_DIR/fp" 2>/dev/null; then
+  exit 0
+fi
 
 SPEC_GUARD_MSG="BLOCKED: Spec guard — this project's AI.md/SPEC.md has not been read yet this session.
 project_dir: ${SPEC_GUARD_PROJECT}
 Before editing project files: read the section relevant to this task from
 AI.md if present, otherwise SPEC.md. If both exist, also read any applicable
 SPEC.md rules. Then retry this edit.
-This gate re-arms after every compaction — re-read the spec again after a compact before resuming edits."
+This gate re-arms after every compaction and whenever the spec changes on disk.
+A subagent must read the current AI.md/SPEC.md itself; it does not inherit the
+launching session's read."
 
 printf '%s\n' "$SPEC_GUARD_MSG"
 printf '%s\n' "$SPEC_GUARD_MSG" >&2

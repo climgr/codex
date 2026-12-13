@@ -48,6 +48,16 @@ never fingerprinted, inspect only its diff and affected sections, report the
 change briefly, then continue. This is a status check, not a reason to reread
 unchanged spec files.
 
+The user never has to announce that a file changed. Run the check at the listed
+moments; edits to `AI.md`, `IDEA.md`, or `SPEC.md` are detected from disk at the
+next check. Do not answer from a stale copy or wait for the user to mention an
+update.
+
+Agents the assistant launches work from current files, not a summary. Name the
+applicable files and sections in the prompt, tell the agent to read them from
+disk, and do not paraphrase the rules in place of the source. The agent checks
+the current spec when it starts and again before reporting back.
+
 ## project_dir Resolution
 
 If a SessionStart or PostCompact system message references a `project_dir`:

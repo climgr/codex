@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202611291416-git
+##@Version           :  202612131500-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -9,7 +9,8 @@
 # @@Copyright        :  Copyright: (c) 2026 Jason Hempstead, Casjays Developments
 # @@Created          :  Monday, July 20, 2026 00:00 EDT
 # @@File             :  spec-guard-mark.sh
-# @@Description      :  Record spec reads and explicitly user-directed spec-guard bypasses for this session
+# @@Description      :  Record current spec reads and user-directed guard bypasses per session/agent
+# @@Changelog        :  Record a sha256 of AI.md/SPEC.md alongside read markers; subagents require their own reads unless the session used the explicit guard bypass.
 # @@Changelog        :  realpath-normalise the recorded project path so it matches enforce-test-lint-gate.sh's realpath comparison under symlinked checkouts; accept the narrow SPEC_GUARD_ALLOW no-op command.
 # @@Changelog        :  20261129: Fall back to the hook process cwd when the payload omits cwd, so the SPEC_GUARD_ALLOW no-op can record its project marker.
 # @@Changelog        :  20261126: Treat AGENTS.override.md as meta, not as a spec-collection marker.
@@ -18,7 +19,7 @@
 # @@Resource         :  ~/.codex/memory/project_conventions.md
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC2034
-VERSION="202611291416-git"
+VERSION="202612131500-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 
 set -euo pipefail
@@ -40,12 +41,19 @@ fi
 
 SPEC_GUARD_MARK_TOOL_NAME=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.tool_name) catch "" // ""')
 SPEC_GUARD_MARK_SESSION_ID=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.session_id) catch "" // ""')
+SPEC_GUARD_MARK_AGENT_ID=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.agent_id) catch "" // ""' | tr -c 'A-Za-z0-9_\n-' '_')
 [ -z "$SPEC_GUARD_MARK_SESSION_ID" ] && exit 0
 
 spec_guard_record_project() {
   local SPEC_GUARD_RECORD_PROJECT="$1"
   local SPEC_GUARD_RECORD_BASE="${TMPDIR:-/tmp}/codex-hooks/spec-guard"
   local SPEC_GUARD_RECORD_DIR="${SPEC_GUARD_RECORD_BASE}/${SPEC_GUARD_MARK_SESSION_ID}"
+  local SPEC_GUARD_RECORD_SESSION_DIR="$SPEC_GUARD_RECORD_DIR"
+  local SPEC_GUARD_RECORD_AGENT_ID="${2:-}"
+  local SPEC_GUARD_RECORD_FINGERPRINT="${3:-0}"
+  if [ -n "$SPEC_GUARD_RECORD_AGENT_ID" ]; then
+    SPEC_GUARD_RECORD_DIR="$SPEC_GUARD_RECORD_DIR/agents/$SPEC_GUARD_RECORD_AGENT_ID"
+  fi
   local SPEC_GUARD_RECORD_MARKER="${SPEC_GUARD_RECORD_DIR}/read"
 
   mkdir -p "$SPEC_GUARD_RECORD_DIR"
@@ -53,6 +61,38 @@ spec_guard_record_project() {
   find "$SPEC_GUARD_RECORD_BASE" -mindepth 1 -maxdepth 1 -type d -mtime +1 -exec rm -rf -- {} + 2>/dev/null || true
   grep -qxF -- "$SPEC_GUARD_RECORD_PROJECT" "$SPEC_GUARD_RECORD_MARKER" 2>/dev/null \
     || printf '%s\n' "$SPEC_GUARD_RECORD_PROJECT" >>"$SPEC_GUARD_RECORD_MARKER"
+
+  if [ "$SPEC_GUARD_RECORD_FINGERPRINT" = "1" ]; then
+    if [ -z "$SPEC_GUARD_RECORD_AGENT_ID" ] \
+      && grep -qxF -- "$SPEC_GUARD_RECORD_PROJECT" "$SPEC_GUARD_RECORD_SESSION_DIR/bypass" 2>/dev/null; then
+      awk -v p="$SPEC_GUARD_RECORD_PROJECT" '$0 != p' "$SPEC_GUARD_RECORD_SESSION_DIR/bypass" \
+        >"$SPEC_GUARD_RECORD_SESSION_DIR/bypass.tmp" \
+        && mv -f -- "$SPEC_GUARD_RECORD_SESSION_DIR/bypass.tmp" "$SPEC_GUARD_RECORD_SESSION_DIR/bypass"
+    fi
+  else
+    grep -qxF -- "$SPEC_GUARD_RECORD_PROJECT" "$SPEC_GUARD_RECORD_SESSION_DIR/bypass" 2>/dev/null \
+      || printf '%s\n' "$SPEC_GUARD_RECORD_PROJECT" >>"$SPEC_GUARD_RECORD_SESSION_DIR/bypass"
+  fi
+
+  if [ "$SPEC_GUARD_RECORD_FINGERPRINT" = "1" ] \
+    && command -v sha256sum >/dev/null 2>&1 \
+    && { [ -f "$SPEC_GUARD_RECORD_PROJECT/AI.md" ] || [ -f "$SPEC_GUARD_RECORD_PROJECT/SPEC.md" ]; }; then
+    local -a SPEC_GUARD_RECORD_SPECS=()
+    local SPEC_GUARD_RECORD_SPEC SPEC_GUARD_RECORD_HASH SPEC_GUARD_RECORD_FP
+    for SPEC_GUARD_RECORD_SPEC in AI.md SPEC.md; do
+      if [ -f "$SPEC_GUARD_RECORD_PROJECT/$SPEC_GUARD_RECORD_SPEC" ]; then
+        SPEC_GUARD_RECORD_SPECS+=("$SPEC_GUARD_RECORD_PROJECT/$SPEC_GUARD_RECORD_SPEC")
+      fi
+    done
+    SPEC_GUARD_RECORD_HASH=$(cat -- "${SPEC_GUARD_RECORD_SPECS[@]}" 2>/dev/null | sha256sum | cut -d' ' -f1) || SPEC_GUARD_RECORD_HASH=""
+    if [ -n "$SPEC_GUARD_RECORD_HASH" ]; then
+      SPEC_GUARD_RECORD_FP="$SPEC_GUARD_RECORD_DIR/fp"
+      {
+        awk -F '\t' -v p="$SPEC_GUARD_RECORD_PROJECT" '$1 != p' "$SPEC_GUARD_RECORD_FP" 2>/dev/null || true
+        printf '%s\t%s\n' "$SPEC_GUARD_RECORD_PROJECT" "$SPEC_GUARD_RECORD_HASH"
+      } >"$SPEC_GUARD_RECORD_FP.tmp" && mv -f -- "$SPEC_GUARD_RECORD_FP.tmp" "$SPEC_GUARD_RECORD_FP"
+    fi
+  fi
 }
 
 if [ "$SPEC_GUARD_MARK_TOOL_NAME" = "Bash" ]; then
@@ -135,6 +175,6 @@ case "$SPEC_GUARD_MARK_BASENAME" in
   *) exit 0 ;;
 esac
 
-spec_guard_record_project "$SPEC_GUARD_MARK_PROJECT"
+spec_guard_record_project "$SPEC_GUARD_MARK_PROJECT" "$SPEC_GUARD_MARK_AGENT_ID" 1
 
 exit 0

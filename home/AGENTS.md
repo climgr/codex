@@ -280,6 +280,10 @@ may run project validation and commit workflows, once after integrating the
 delegated work. If a check appears useful, subagents report it to the primary
 agent instead of running it. See
 `~/.codex/memory/agent_usage_conventions.md`.
+When delegating work governed by project specs, name the applicable current
+spec files and sections in the prompt, and require the agent to read them from
+disk at start and re-check before reporting. Summaries do not replace the
+current spec.
 
 ## UI/UX
 
