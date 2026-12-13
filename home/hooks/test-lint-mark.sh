@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202612131516-git
+##@Version           :  202612131558-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -12,6 +12,7 @@
 # @@Description      :  Records completed test/lint results from the runner and its PostToolUse fallback.
 # @@Changelog        :  20261129: Record markdownlint CLI and markdownlint-cli2 lint results.
 # @@Changelog        :  20261122: Recognize unittest commands accepted by the gate classifier.
+# @@Changelog        :  20261213: Recognize additional test runners and language/infra linters as gate evidence.
 # @@Changelog        :  20261213: Recognize wrapped gate commands and reject reader/printer mentions as marker evidence.
 # @@Changelog        :  20261009: Let the runner record completion after the child command exits.
 # @@TODO             :  None
@@ -23,7 +24,7 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202612131516-git"
+VERSION="202612131558-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -euo pipefail
 
@@ -120,6 +121,14 @@ TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bphpunit\b|\bcomposer[[:space
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bswift[[:space:]]+test\b"
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bflutter[[:space:]]+test\b|\bdart[[:space:]]+test\b"
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bctest\b|\bdotnet[[:space:]]+test\b|\bmix[[:space:]]+test\b"
+TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\b(yarn|pnpm|bun)[[:space:]]+(run[[:space:]]+)?test\b|\b(jest|vitest|mocha)\b"
+TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bplaywright[[:space:]]+test\b|\bcypress[[:space:]]+run\b|\bdeno[[:space:]]+test\b"
+TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\b(tox|nox)\b|\bpython3?[[:space:]]+-m[[:space:]]+(pytest|unittest)\b"
+TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bmvnw?([[:space:]]+[^[:space:]]+)*[[:space:]]+(test|verify)\b"
+TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\b(gradle|gradlew|\./gradlew)([[:space:]]+(clean|-[^[:space:]]+))*[[:space:]]+test\b"
+TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bsbt[[:space:]]+test\b|\blein[[:space:]]+test\b|\bmeson[[:space:]]+test\b|\bbazel[[:space:]]+test\b"
+TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bxcodebuild\b[^|;&]*\btest\b|\b(ginkgo|bats|busted)\b"
+TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\b(gotestsum|go-workflow|rust-workflow)\b"
 __test_lint_mark_matches "$TEST_LINT_MARK_TEST_RE" "$TEST_LINT_MARK_CMD" \
   && TEST_LINT_MARK_IS_TEST=1
 __test_lint_mark_matches '\b(bash|sh)[[:space:]]+-n\b' "$TEST_LINT_MARK_CMD" \
@@ -154,6 +163,15 @@ TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bflutter[[:space:]]+analyze\b
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bclang-tidy\b|\bcppcheck\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bdotnet[[:space:]]+format[[:space:]]+--verify-no-changes\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bmix[[:space:]]+credo\b|\bmix[[:space:]]+format[[:space:]]+--check-formatted\b"
+TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\beslint\b|\bprettier\b[^|;&]*--check\b|\btsc\b[^|;&]*--noEmit\b|\bbiome[[:space:]]+(check|lint|ci)\b|\boxlint\b|\bstylelint\b"
+TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\b(yarn|pnpm|bun)[[:space:]]+(run[[:space:]]+)?lint\b"
+TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bmypy\b|\bpyright\b|\bflake8\b|\bpylint\b|\bblack\b[^|;&]*--check\b|\bisort\b[^|;&]*--check(-only)?\b"
+TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\brevive\b|\bgolint\b|\berrcheck\b|\bgosec\b|\bgofumpt[[:space:]]+-l\b|\bgoimports[[:space:]]+-l\b"
+TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bhadolint\b|\byamllint\b|\bactionlint\b|\bbashate\b|\bansible-lint\b|\btflint\b"
+TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bterraform[[:space:]]+(validate|fmt[[:space:]]+-check)\b|\bbuf[[:space:]]+lint\b"
+TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bsqlfluff[[:space:]]+lint\b|\bluacheck\b|\bstylua\b[^|;&]*--check\b"
+TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\breek\b|\bswiftformat\b[^|;&]*--lint\b|\bclang-format\b[^|;&]*--dry-run\b"
+TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bdart[[:space:]]+format\b[^|;&]*--(output=none|set-exit-if-changed)\b|\bmix[[:space:]]+dialyzer\b"
 __test_lint_mark_matches "$TEST_LINT_MARK_LINT_RE" "$TEST_LINT_MARK_CMD" \
   && TEST_LINT_MARK_IS_LINT=1
 

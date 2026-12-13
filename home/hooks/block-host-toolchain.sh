@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202611291052-git
+##@Version           :  202612131558-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -10,7 +10,7 @@
 # @@Created          :  Wednesday, May 14, 2026 00:00 EDT
 # @@File             :  block-host-toolchain.sh
 # @@Description      :  Codex PreToolUse hook — block direct host toolchain invocations and suggest the Docker equivalent
-# @@Changelog        :  20261129: Route markdownlint and markdownlint-cli2 through a Node container.
+# @@Changelog        :  20261213: Enforce Docker-only execution for additional project test runners and dependency-aware linters; exempt more container and VM wrappers.
 # @@Changelog        :  __split_subcommands now reads the command over stdin instead of argv — a very long command line exceeded the kernel argv limit and the hook silently skipped enforcement.
 #                        docker run; gradle/gradlew and the Android SDK tools now dispatch to
 #                        casjaysdev/android:latest; suggested commands now honor the toolchain-image decision tree
@@ -33,7 +33,7 @@
 #                        broke out of the surrounding bash single-quoted python3 -c string and would have made
 #                        the hook fail to parse entirely.
 # @@TODO             :  None
-# @@Other            :  Commands mediated by docker/incus/podman/kubectl/virsh/vagrant/distrobox/nsenter are exempt; POSIX tools, perl/lua, python/python3 are never blocked, only their package managers; script-collection and spec-collection projects are exempt entirely.
+# @@Other            :  Supported container/VM-mediated commands are exempt; Python scripting and static text checkers remain allowed on the host; script-collection and spec-collection projects are exempt entirely.
 # @@Resource         :  ~/.codex/memory/go_conventions.md, rust_conventions.md, tempdir_conventions.md, execution_hierarchy.md, dockerfile_conventions.md, node_typescript_conventions.md, python_conventions.md, project_type_conventions.md
 # @@Terminal App     :  no
 # @@sudo/root        :  no
@@ -41,7 +41,7 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2088,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202611291052-git"
+VERSION="202612131558-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -uo pipefail
 # - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -316,10 +316,11 @@ cmd = re.sub(r"\\\n\s*", " ", cmd)
 # bodies fed to a HOST shell (bash <<EOF) stay scanned - they execute on the host;
 # container/VM-mediated shells (docker exec -i c bash <<EOF) run in the guest and are exempt
 heredoc_shells = {"bash", "sh", "zsh", "dash", "ksh", "mksh", "ash"}
-heredoc_container_tools = {"docker", "docker-compose", "podman", "podman-compose",
-                           "kubectl", "incus", "lxc", "machinectl", "systemd-nspawn",
-                           "vagrant", "multipass", "distrobox", "toolbox", "virsh",
-                           "nsenter", "chroot"}
+heredoc_container_tools = {"docker", "docker-compose", "podman", "podman-compose", "nerdctl",
+                           "finch", "kubectl", "oc", "incus", "lxc", "lxd", "lxd.lxc",
+                           "lxc-attach", "lxc-execute", "machinectl", "systemd-nspawn",
+                           "vagrant", "multipass", "colima", "limactl", "lima", "pct", "qm",
+                           "devcontainer", "distrobox", "toolbox", "virsh", "nsenter", "chroot"}
 kept = []
 delim = None
 for line in cmd.split("\n"):
@@ -423,18 +424,20 @@ while IFS= read -r -d '' BLOCK_HOST_TOOLCHAIN_REC; do
 BLOCK_HOST_TOOLCHAIN_FIRST="${BLOCK_HOST_TOOLCHAIN_REC%%$'\x1f'*}"
 CMD="${BLOCK_HOST_TOOLCHAIN_REC#*$'\x1f'}"
 
-# Sub-commands already mediated by a container/VM runtime are exempt at this
-# layer. virsh/vagrant/distrobox/nsenter are exempt on any invocation, not
-# just exec/run/shell subcommands — the whole command is already at or above
-# the Docker tier in execution_hierarchy.md's QEMU/KVM > Incus > Docker > host
-# order, matching the container-prefix recognition in __split_subcommands.
+# Sub-commands already mediated by a supported container/VM runtime are exempt
+# at this layer. The command is already at or above Docker in the execution
+# hierarchy, matching the wrapper recognition in __split_subcommands.
 case "$CMD" in
   docker\ exec\ *|docker\ run\ *|docker\ compose\ exec\ *|docker\ compose\ run\ *|\
   docker-compose\ exec\ *|docker-compose\ run\ *|\
-  incus\ exec\ *|incus\ shell\ *|lxc\ exec\ *|\
-  podman\ exec\ *|podman\ run\ *|\
-  kubectl\ exec\ *|\
-  virsh\ *|vagrant\ *|distrobox\ *|nsenter\ *)
+  incus\ exec\ *|incus\ shell\ *|lxc\ exec\ *|lxd\ exec\ *|\
+  podman\ exec\ *|podman\ run\ *|nerdctl\ exec\ *|nerdctl\ run\ *|\
+  finch\ exec\ *|finch\ run\ *|lxc-attach\ *|lxc-execute\ *|lxd.lxc\ exec\ *|\
+  incus\ launch\ *|kubectl\ exec\ *|kubectl\ run\ *|oc\ exec\ *|oc\ rsh\ *|\
+  machinectl\ shell\ *|machinectl\ login\ *|systemd-nspawn\ *|\
+  multipass\ exec\ *|multipass\ shell\ *|colima\ ssh\ *|limactl\ shell\ *|lima\ *|\
+  pct\ exec\ *|qm\ guest\ exec\ *|devcontainer\ exec\ *|\
+  virsh\ *|vagrant\ *|distrobox\ *|toolbox\ *|nsenter\ *)
     continue
     ;;
 esac
@@ -444,16 +447,30 @@ esac
 # Normalise: strip any leading path component so /usr/local/go/bin/go → go
 BLOCK_HOST_TOOLCHAIN_FIRST_BASE="${BLOCK_HOST_TOOLCHAIN_FIRST##*/}"
 
+# Python itself remains available for scripting. Route Python module invocations
+# that run tests, linters, or package/build tools through the Python container.
+case "$BLOCK_HOST_TOOLCHAIN_FIRST_BASE" in
+  python|python3|python3.[0-9]*)
+    if [[ "$CMD" =~ (^|[[:space:]])-m[[:space:]]+(pytest|unittest|mypy|pyright|flake8|pylint|black|isort|ruff|tox|nox|pip|pip3|venv|bandit)([[:space:]]|$) ]]; then
+      BLOCK_HOST_TOOLCHAIN_FIRST_BASE="pytest"
+    fi
+    ;;
+esac
+
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # Toolchain dispatch
 #
 # Image selection: prefer :alpine; fall back to :debian or :latest when no
 # Alpine variant exists. Never pin a specific version number.
 #
+# Static text checkers such as ShellCheck, shfmt, bash -n, Hadolint, Actionlint,
+# Yamllint, and Markdownlint are allowed on the host because they do not run
+# project code or install dependencies.
+#
 # NOT blocked (pure POSIX / system / infra tools — always allowed on host):
 #   make, ninja, curl, wget, jq, yq, grep, sed, awk, find, sort, git, ssh,
 #   rsync, docker, podman, incus, kubectl, helm, openssl, bash, sh,
-#   python / python3 (scripting; pip/uv/poetry etc. are blocked separately),
+#   python / python3 (scripting; `python -m pytest` and package/build commands are blocked),
 #   perl / lua (system scripting; cpan/luarocks are blocked separately),
 #   systemctl, journalctl, ps, kill, df, du, tar, zip, unzip, …
 # - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -461,7 +478,8 @@ BLOCK_HOST_TOOLCHAIN_FIRST_BASE="${BLOCK_HOST_TOOLCHAIN_FIRST##*/}"
 case "$BLOCK_HOST_TOOLCHAIN_FIRST_BASE" in
 
   # ── Go ────────────────────────────────────────────────────────────────────
-  go|gofmt|goimports|golangci-lint|govulncheck|gopls|godoc)
+  go|gofmt|goimports|golangci-lint|govulncheck|gopls|godoc|\
+  staticcheck|revive|golint|errcheck|gosec|gofumpt|ginkgo|gotestsum|go-workflow)
     BLOCK_HOST_TOOLCHAIN_DOCKER_CMD="  docker run --rm \\
     --name \"${BLOCK_HOST_TOOLCHAIN_PROJECT_NAME}-\$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)\" \\
     --memory=\"${BLOCK_HOST_TOOLCHAIN_DOCKER_MEM}\" --cpus=\"${BLOCK_HOST_TOOLCHAIN_DOCKER_CPUS}\" \\
@@ -477,7 +495,7 @@ case "$BLOCK_HOST_TOOLCHAIN_FIRST_BASE" in
     ;;
 
   # ── Rust ──────────────────────────────────────────────────────────────────
-  cargo|cargo-clippy|clippy-driver|rustc|rustup|rustfmt|wasm-pack)
+  cargo|cargo-clippy|clippy-driver|rustc|rustup|rustfmt|wasm-pack|rust-workflow)
     BLOCK_HOST_TOOLCHAIN_DOCKER_CMD="  docker run --rm \\
     --name \"${BLOCK_HOST_TOOLCHAIN_PROJECT_NAME}-\$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)\" \\
     --memory=\"${BLOCK_HOST_TOOLCHAIN_DOCKER_MEM}\" --cpus=\"${BLOCK_HOST_TOOLCHAIN_DOCKER_CPUS}\" \\
@@ -512,25 +530,10 @@ case "$BLOCK_HOST_TOOLCHAIN_FIRST_BASE" in
     ;;
 
   # ── TypeScript compiler and JS build / lint tools ─────────────────────────
-  # All run inside node:alpine; most are installed via npx or project deps.
-  markdownlint-cli2|markdownlint)
-    case "$BLOCK_HOST_TOOLCHAIN_FIRST_BASE" in
-      markdownlint-cli2) BLOCK_HOST_TOOLCHAIN_NPM_PACKAGE="markdownlint-cli2" ;;
-      markdownlint) BLOCK_HOST_TOOLCHAIN_NPM_PACKAGE="markdownlint-cli" ;;
-    esac
-    BLOCK_HOST_TOOLCHAIN_DOCKER_CMD="  docker run --rm \\
-    --name \"${BLOCK_HOST_TOOLCHAIN_PROJECT_NAME}-\$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)\" \\
-    --memory=\"${BLOCK_HOST_TOOLCHAIN_DOCKER_MEM}\" --cpus=\"${BLOCK_HOST_TOOLCHAIN_DOCKER_CPUS}\" \\
-    -v \"\$PWD\":/app \\
-    -v \"\${NPM_CACHE:-\${HOME}/.npm}\":/root/.npm \\
-    -w /app \\
-    $(__toolchain_image "node:alpine" "$BLOCK_HOST_TOOLCHAIN_PROJECT_DIR") \\
-    sh -c 'npm install --global ${BLOCK_HOST_TOOLCHAIN_NPM_PACKAGE} && ${CMD}'"
-    __block "$BLOCK_HOST_TOOLCHAIN_FIRST_BASE" "$BLOCK_HOST_TOOLCHAIN_DOCKER_CMD" "~/.codex/memory/node_typescript_conventions.md"
-    ;;
-
+  # Dependency-aware JavaScript tools run inside node:alpine.
   tsc|ts-node|tsx|ts-blank|babel|webpack|rollup|vite|parcel|esbuild|\
   turbo|turborepo|eslint|prettier|biome|oxlint|jshint|standard|xo|\
+  jest|vitest|mocha|ava|stylelint|playwright|cypress|\
   swc|tsup|unbuild|pkgroll)
     BLOCK_HOST_TOOLCHAIN_DOCKER_CMD="  docker run --rm \\
     --name \"${BLOCK_HOST_TOOLCHAIN_PROJECT_NAME}-\$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)\" \\
@@ -581,10 +584,10 @@ case "$BLOCK_HOST_TOOLCHAIN_FIRST_BASE" in
     ;;
 
   # ── Python — build / packaging tools ─────────────────────────────────────
-  # python / python3 themselves are NOT blocked (scripting use is legitimate
-  # and this hook uses python3 internally). Only package managers and build
-  # frontends are blocked.
+  # python/python3 remain available for scripting; test runners, dependency-aware
+  # linters, package managers, and build frontends use the project toolchain.
   pip|pip3|pip3.[0-9]*|uv|poetry|pipenv|hatch|pdm|tox|nox|flit|twine|\
+  pytest|py.test|mypy|pyright|flake8|pylint|black|isort|ruff|bandit|\
   pyproject-build|setuptools|conda|mamba|micromamba)
     BLOCK_HOST_TOOLCHAIN_DOCKER_CMD="  docker run --rm \\
     --name \"${BLOCK_HOST_TOOLCHAIN_PROJECT_NAME}-\$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)\" \\

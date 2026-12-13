@@ -249,6 +249,11 @@ Check `project_type_conventions.md` for project-specific build and test gates,
 Language-specific rules are in `~/.codex/memory/{language}_conventions.md`.
 Script-collection and spec-collection projects use their documented
 project-type gates instead of the ordinary Docker/Makefile workflow.
+Run project toolchains, package managers, test runners, and dependency-aware
+linters inside the selected container or VM. Static text checkers such as
+ShellCheck, shfmt, bash -n, Hadolint, Actionlint, Yamllint, and Markdownlint
+may run on the host. Test/lint evidence remains valid through supported
+container, VM, SSH, and shell wrappers; the gate checks the command inside.
 Packaging projects still build in per-format containers and use format
 linters; their Makefile and CI requirements follow `project_type_conventions.md`.
 

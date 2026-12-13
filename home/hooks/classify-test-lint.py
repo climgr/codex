@@ -2,12 +2,14 @@
 """Classify direct or wrapped test and lint commands."""
 
 import os
+import re
 import shlex
 import sys
 
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish"}
 CONTAINERS = {
     "docker", "podman", "nerdctl", "finch", "docker-compose", "podman-compose",
+    "multipass", "lxd", "lxd.lxc", "pct",
 }
 BUILD_TOOLS = {"bazel", "bazelisk", "buck", "buck2", "pants", "ninja", "meson"}
 TEST_RUNNERS = {
@@ -35,6 +37,12 @@ TEST_RUNNERS = {
     "robot",
     "behave",
     "cargo-nextest",
+    "gotestsum",
+    "go-workflow",
+    "rust-workflow",
+    "ginkgo",
+    "bats",
+    "busted",
 }
 LINTERS = {
     "mypy",
@@ -95,6 +103,11 @@ LINTERS = {
     "kubeconform",
     "kubeval",
     "checkmake",
+    "golint",
+    "bashate",
+    "tflint",
+    "sqlfluff",
+    "reek",
 }
 
 
@@ -160,6 +173,9 @@ def container_subcommand(rest):
 def unwrap(argv):
     args = list(argv)
     while args:
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", args[0]):
+            args.pop(0)
+            continue
         name = os.path.basename(args[0]).lstrip("\\")
         if name in {
             "command",
@@ -346,6 +362,8 @@ def unwrap(argv):
                         index += 1
                     break
             return unwrap(rest[index:])
+        if name == "oc" and len(args) > 3 and args[1] == "rsh":
+            return unwrap(args[3:])
         if name in {"incus", "lxc"} and len(args) > 2 and args[1] == "exec":
             rest = args[2:]
             index = 1
@@ -370,6 +388,90 @@ def unwrap(argv):
             if len(remote) == 1:
                 remote = shlex.split(remote[0])
             return unwrap(remote)
+        if name in {"lxc-attach", "lxc-execute"}:
+            if "--" in args:
+                return unwrap(args[args.index("--") + 1 :])
+            index = 1
+            value_flags = {"-n", "--name", "-P", "--lxcpath"}
+            while index < len(args):
+                if args[index] in value_flags:
+                    index += 2
+                elif args[index].startswith("-"):
+                    index += 1
+                else:
+                    return unwrap(args[index:])
+            return []
+        if name == "kubectl" and len(args) > 2 and args[1] == "run":
+            rest = args[2:]
+            index = 0
+            while index < len(rest):
+                token = rest[index]
+                if token in {"--", "--command"}:
+                    index += 1
+                    break
+                if token in {"--image", "--restart", "--namespace", "-n"}:
+                    index += 2
+                elif token.startswith("-"):
+                    index += 1
+                else:
+                    index += 1
+                    continue
+            return unwrap(rest[index:])
+        if name in {"machinectl", "systemd-nspawn"}:
+            if name == "machinectl" and len(args) > 2 and args[1] in {"shell", "login"}:
+                rest = args[2:]
+                index = 0
+                while index < len(rest) and rest[index].startswith("-"):
+                    index += 2 if rest[index] in {"--uid", "--setenv"} else 1
+                if index < len(rest):
+                    index += 1
+                if index < len(rest) and rest[index] == "--":
+                    index += 1
+                return unwrap(rest[index:])
+            if name == "systemd-nspawn":
+                rest = args[1:]
+                index = 0
+                value_flags = {"-D", "--directory", "-M", "--machine", "-u", "--user"}
+                while index < len(rest):
+                    token = rest[index]
+                    if token == "--":
+                        index += 1
+                        break
+                    if token in value_flags:
+                        index += 2
+                    elif token.startswith("-"):
+                        index += 1
+                    else:
+                        return unwrap(rest[index:])
+                return unwrap(rest[index:])
+        if name == "vagrant" and len(args) > 2 and args[1] == "ssh":
+            for index, token in enumerate(args[2:], 2):
+                if token == "-c" and index + 1 < len(args):
+                    return unwrap(shlex.split(args[index + 1]))
+            return []
+        if name in {"colima", "limactl", "lima"} and len(args) > 2:
+            rest = args[2:] if args[1] in {"ssh", "shell"} else args[1:]
+            if "--" in rest:
+                return unwrap(rest[rest.index("--") + 1 :])
+            if args[1] == "shell" or name == "lima":
+                return unwrap(rest[1:])
+            return []
+        if name == "devcontainer" and len(args) > 2 and args[1] == "exec":
+            rest = args[2:]
+            index = 0
+            value_flags = {"--workspace-folder", "--config", "--log-format"}
+            while index < len(rest):
+                if rest[index] in value_flags:
+                    index += 2
+                elif rest[index].startswith("-"):
+                    index += 1
+                else:
+                    return unwrap(rest[index:])
+            return []
+        if name == "qm" and len(args) > 3 and args[1:3] == ["guest", "exec"]:
+            rest = args[3:]
+            if "--" in rest:
+                return unwrap(rest[rest.index("--") + 1 :])
         return args
     return []
 
@@ -556,7 +658,7 @@ def classify(argv):
         result.add("test")
     if cmd == "node" and (first == "--test" or first == "--test-reporter"):
         result.add("test")
-    if cmd in {"python", "python3", "pypy", "pypy3"} and (
+    if (cmd in {"python", "python3", "pypy", "pypy3"} or re.fullmatch(r"python3\.\d+", cmd)) and (
         rest[:2]
         in (["-m", "pytest"], ["-m", "unittest"], ["-m", "nose2"], ["-m", "doctest"])
     ):
@@ -580,6 +682,8 @@ def classify(argv):
     if cmd == "bundle" and rest[:2] == ["exec", "rubocop"]:
         result.add("lint")
     if cmd == "rake" and first in {"test", "spec"}:
+        result.add("test")
+    if cmd == "lein" and first in {"test", "runtest"}:
         result.add("test")
     if cmd == "php" and rest[:2] == ["artisan", "test"]:
         result.add("test")
@@ -715,12 +819,20 @@ def classify(argv):
     if cmd == "dotnet" and first == "format" and "--verify-no-changes" in rest:
         result.add("lint")
     if cmd == "mix" and (
-        first == "credo" or rest[:2] == ["format", "--check-formatted"]
+        first in {"credo", "dialyzer"} or rest[:2] == ["format", "--check-formatted"]
     ):
         result.add("lint")
     if cmd == "terraform" and first == "fmt" and "-check" in rest:
         result.add("lint")
     if cmd == "helm" and first == "lint":
+        result.add("lint")
+    if cmd in {"gofumpt", "goimports"} and "-l" in rest:
+        result.add("lint")
+    if cmd == "clang-format" and "--dry-run" in rest:
+        result.add("lint")
+    if cmd == "dart" and first == "format" and any(
+        part in {"--output=none", "--set-exit-if-changed"} for part in rest
+    ):
         result.add("lint")
     if cmd in {"kubectl", "kustomize"} and any(
         part.startswith("--dry-run") or part == "--validate=true" for part in rest
