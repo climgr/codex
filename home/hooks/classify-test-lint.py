@@ -7,6 +7,16 @@ import shlex
 import sys
 
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish"}
+PROJECT_TEST_SCRIPT_RE = re.compile(
+    r"(?:^|/)tests?/(?:[\w.@-]+/)*(?:run_tests?|docker|incus|virt|e2e|"
+    r"e2e[-_][\w-]+|[\w-]*test[\w-]*)\.sh$"
+    r"|(?:^|/)scripts?/(?:[\w.@-]+/)*[\w-]*test[\w-]*\.sh$"
+    r"|^(?:\./)?(?:run_)?tests?\.sh$"
+)
+PROJECT_LINT_SCRIPT_RE = re.compile(
+    r"(?:^|/)(?:tests?|scripts?)/(?:[\w.@-]+/)*[\w-]*lint[\w-]*\.sh$"
+    r"|^(?:\./)?lint\.sh$"
+)
 CONTAINERS = {
     "docker", "podman", "nerdctl", "finch", "docker-compose", "podman-compose",
     "multipass", "lxd", "lxd.lxc", "pct",
@@ -484,6 +494,25 @@ def classify(argv):
     cmd = os.path.basename(raw_cmd)
     rest = args[1:]
     if cmd in SHELLS:
+        if "-n" in rest:
+            script = next((part for part in rest if not part.startswith("-")), "")
+            if PROJECT_TEST_SCRIPT_RE.search(script) or PROJECT_LINT_SCRIPT_RE.search(script):
+                return set()
+            return {"test"}
+        shell_command_mode = any(
+            token in {"-c", "--command"}
+            or token.startswith("--command=")
+            or token.startswith("-")
+            and not token.startswith("--")
+            and "c" in token[1:]
+            for token in rest
+        )
+        if not shell_command_mode:
+            script = next((part for part in rest if not part.startswith("-")), "")
+            if PROJECT_TEST_SCRIPT_RE.search(script):
+                return {"test"}
+            if PROJECT_LINT_SCRIPT_RE.search(script):
+                return {"lint"}
         for index, token in enumerate(rest):
             if token in {"-c", "--command"} and index + 1 < len(rest):
                 shell_text = rest[index + 1]
@@ -514,6 +543,10 @@ def classify(argv):
             if segment:
                 gates.update(classify(segment))
             return gates
+    if PROJECT_TEST_SCRIPT_RE.search(raw_cmd):
+        return {"test"}
+    if PROJECT_LINT_SCRIPT_RE.search(raw_cmd):
+        return {"lint"}
     if any(part in {"--help", "-h", "--version", "-V", "-version"} for part in rest):
         return set()
     result = set()

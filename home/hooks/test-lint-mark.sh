@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202612131558-git
+##@Version           :  202612131636-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -68,7 +68,7 @@ TEST_LINT_MARK_RESPONSE=$(printf '%s' "$TEST_LINT_MARK_INPUT" | jq -r '
 # command in its shell segment. The runner classifier is the primary check;
 # this also validates PostToolUse completion sentinels.
 __test_lint_mark_matches() {
-  local re="$1" cmd="$2" seg hit off before word
+  local re="$1" cmd="$2" seg hit off before word syntax_flag shell_seen
   while IFS= read -r seg; do
     seg="${seg#"${seg%%[![:space:]]*}"}"
     [ -z "$seg" ] && continue
@@ -76,13 +76,20 @@ __test_lint_mark_matches() {
     [ -z "$hit" ] && continue
     off="${hit%%:*}"
     before="${seg:0:off}"
+    syntax_flag=0
+    shell_seen=0
     for word in $before; do
       word="${word//[\"\']/}"
       word="${word##*/}"
       case "$word" in
         echo|printf|cat|grep|egrep|fgrep|rg|less|more|head|tail|sed|awk|man|which|type|whereis|ls|find|jq|wc|diff|git) continue 2 ;;
+        shellcheck|shfmt|chmod|chown|stat|file|cp|mv|rm|touch|vim|vi|nano|bat|realpath|dirname|basename|readlink|test|\[) continue 2 ;;
+        -n) syntax_flag=1 ;;
+        bash|sh|zsh|dash|ksh) shell_seen=1 ;;
       esac
     done
+    # `bash -n tests/test.sh` checks syntax; it does not run the script.
+    [ "$syntax_flag" = "1" ] && [ "$shell_seen" = "1" ] && continue
     return 0
   done < <(printf '%s\n' "$cmd" | sed -E 's/(&&|\|\||;|\|)/\n/g')
   return 1
@@ -129,6 +136,9 @@ TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\b(gradle|gradlew|\./gradlew)(
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bsbt[[:space:]]+test\b|\blein[[:space:]]+test\b|\bmeson[[:space:]]+test\b|\bbazel[[:space:]]+test\b"
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bxcodebuild\b[^|;&]*\btest\b|\b(ginkgo|bats|busted)\b"
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\b(gotestsum|go-workflow|rust-workflow)\b"
+# Project test scripts count as tests when invoked, but not when syntax-checked.
+TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|(^|[[:space:]'\"=])([^[:space:]'\"|;&]*/)?tests?/([A-Za-z0-9_.@-]+/)*(run_tests?|docker|incus|virt|e2e|e2e[-_][A-Za-z0-9_-]+|[A-Za-z0-9_-]*test[A-Za-z0-9_-]*)\\.sh\\b"
+TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|(^|[[:space:]'\"=])([^[:space:]'\"|;&]*/)?scripts?/([A-Za-z0-9_.@-]+/)*[A-Za-z0-9_-]*test[A-Za-z0-9_-]*\\.sh\\b|(^|[[:space:]'\"=])(\\./)?(run_)?tests?\\.sh\\b"
 __test_lint_mark_matches "$TEST_LINT_MARK_TEST_RE" "$TEST_LINT_MARK_CMD" \
   && TEST_LINT_MARK_IS_TEST=1
 __test_lint_mark_matches '\b(bash|sh)[[:space:]]+-n\b' "$TEST_LINT_MARK_CMD" \
@@ -172,6 +182,8 @@ TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bterraform[[:space:]]+(valida
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bsqlfluff[[:space:]]+lint\b|\bluacheck\b|\bstylua\b[^|;&]*--check\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\breek\b|\bswiftformat\b[^|;&]*--lint\b|\bclang-format\b[^|;&]*--dry-run\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bdart[[:space:]]+format\b[^|;&]*--(output=none|set-exit-if-changed)\b|\bmix[[:space:]]+dialyzer\b"
+# Project lint scripts count as lint when invoked through the project gate.
+TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|(^|[[:space:]'\"=])([^[:space:]'\"|;&]*/)?(tests?|scripts?)/([A-Za-z0-9_.@-]+/)*[A-Za-z0-9_-]*lint[A-Za-z0-9_-]*\\.sh\\b|(^|[[:space:]'\"=])(\\./)?lint\\.sh\\b"
 __test_lint_mark_matches "$TEST_LINT_MARK_LINT_RE" "$TEST_LINT_MARK_CMD" \
   && TEST_LINT_MARK_IS_LINT=1
 

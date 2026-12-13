@@ -54,6 +54,7 @@ class MarkdownLintToolTests(unittest.TestCase):
 
     def test_printed_gate_command_is_not_classified(self):
         self.assertEqual(classify("bash", "-lc", "echo 'go test ./...'"), set())
+        self.assertEqual(classify("bash", "-lc", "echo ./tests/run_tests.sh"), set())
 
     def test_additional_test_runners_and_linters_are_classified(self):
         commands = (
@@ -74,6 +75,33 @@ class MarkdownLintToolTests(unittest.TestCase):
         for command, expected in commands:
             with self.subTest(command=command):
                 self.assertEqual(classify(*command), expected)
+
+    def test_project_test_and_lint_scripts_are_classified(self):
+        commands = (
+            (("tests/run_tests.sh",), {"test"}),
+            (("tests/docker.sh",), {"test"}),
+            (("tests/incus.sh",), {"test"}),
+            (("tests/virt.sh",), {"test"}),
+            (("tests/e2e.sh",), {"test"}),
+            (("tests/unit/test_api.sh",), {"test"}),
+            (("scripts/check_test_data.sh",), {"test"}),
+            (("./test.sh",), {"test"}),
+            (("./tests.sh",), {"test"}),
+            (("./run_tests.sh",), {"test"}),
+            (("bash", "tests/run_tests.sh"), {"test"}),
+            (("bash", "-lc", "tests/run_tests.sh"), {"test"}),
+            (("tests/lint.sh",), {"lint"}),
+            (("scripts/lint_python.sh",), {"lint"}),
+            (("./lint.sh",), {"lint"}),
+        )
+        for command, expected in commands:
+            with self.subTest(command=command):
+                self.assertEqual(classify(*command), expected)
+
+    def test_bash_syntax_check_does_not_count_as_running_a_test_script(self):
+        self.assertEqual(classify("bash", "-n", "tests/test_api.sh"), set())
+        self.assertEqual(classify("bash", "-n", "tests/lint.sh"), set())
+        self.assertEqual(classify("bash", "-n", "home/hooks/test-lint-mark.sh"), {"test"})
 
     def test_python_test_and_dependency_linter_are_blocked_on_host(self):
         for command in ("pytest tests", "python3 -m pytest tests", "python3 -m mypy src"):
