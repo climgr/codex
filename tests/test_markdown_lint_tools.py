@@ -21,6 +21,34 @@ def classify(*command):
 
 
 class MarkdownLintToolTests(unittest.TestCase):
+    def test_gate_commands_accept_options_before_the_verb(self):
+        commands = (
+            (("make", "-C", "project", "test"), {"test"}),
+            (("make", "-j4", "test"), {"test"}),
+            (("go", "-C", "project", "test", "./..."), {"test"}),
+            (("go", "-C=project", "vet", "./..."), {"lint"}),
+            (("cargo", "+nightly", "test"), {"test"}),
+            (("cargo", "+nightly", "check"), {"test"}),
+            (("cargo", "+nightly", "clippy"), {"lint"}),
+        )
+        for command, expected in commands:
+            with self.subTest(command=command):
+                self.assertEqual(classify(*command), expected)
+
+    def test_wrapped_gate_commands_are_classified(self):
+        commands = (
+            (("timeout", "60", "docker", "run", "--rm", "image", "make", "test"), {"test"}),
+            (("incus", "exec", "codex-test", "--", "go", "test", "./..."), {"test"}),
+            (("ssh", "builder", "cargo +nightly clippy"), {"lint"}),
+            (("kubectl", "exec", "pod-name", "--", "pytest", "-q"), {"test"}),
+        )
+        for command, expected in commands:
+            with self.subTest(command=command):
+                self.assertEqual(classify(*command), expected)
+
+    def test_printed_gate_command_is_not_classified(self):
+        self.assertEqual(classify("bash", "-lc", "echo 'go test ./...'"), set())
+
     def test_markdownlint_commands_are_lint(self):
         for executable in ("markdownlint", "markdownlint-cli2"):
             with self.subTest(executable=executable):

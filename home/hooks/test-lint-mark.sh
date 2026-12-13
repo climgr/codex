@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202611291052-git
+##@Version           :  202612131516-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -12,6 +12,7 @@
 # @@Description      :  Records completed test/lint results from the runner and its PostToolUse fallback.
 # @@Changelog        :  20261129: Record markdownlint CLI and markdownlint-cli2 lint results.
 # @@Changelog        :  20261122: Recognize unittest commands accepted by the gate classifier.
+# @@Changelog        :  20261213: Recognize wrapped gate commands and reject reader/printer mentions as marker evidence.
 # @@Changelog        :  20261009: Let the runner record completion after the child command exits.
 # @@TODO             :  None
 # @@Other            :  The runner invokes this after observing the child exit status; PostToolUse also accepts its PASS sentinel when returned directly.
@@ -22,7 +23,7 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202611291052-git"
+VERSION="202612131516-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -euo pipefail
 
@@ -62,6 +63,34 @@ TEST_LINT_MARK_RESPONSE=$(printf '%s' "$TEST_LINT_MARK_INPUT" | jq -r '
 [ -z "$TEST_LINT_MARK_CMD" ] && exit 0
 [ -z "$TEST_LINT_MARK_SESSION_ID" ] && exit 0
 
+# Wrapped commands count only when no reader/printer appears before the gate
+# command in its shell segment. The runner classifier is the primary check;
+# this also validates PostToolUse completion sentinels.
+__test_lint_mark_matches() {
+  local re="$1" cmd="$2" seg hit off before word
+  while IFS= read -r seg; do
+    seg="${seg#"${seg%%[![:space:]]*}"}"
+    [ -z "$seg" ] && continue
+    hit="$(printf '%s' "$seg" | grep -boE -m1 -- "$re" | head -n1)" || true
+    [ -z "$hit" ] && continue
+    off="${hit%%:*}"
+    before="${seg:0:off}"
+    for word in $before; do
+      word="${word//[\"\']/}"
+      word="${word##*/}"
+      case "$word" in
+        echo|printf|cat|grep|egrep|fgrep|rg|less|more|head|tail|sed|awk|man|which|type|whereis|ls|find|jq|wc|diff|git) continue 2 ;;
+      esac
+    done
+    return 0
+  done < <(printf '%s\n' "$cmd" | sed -E 's/(&&|\|\||;|\|)/\n/g')
+  return 1
+}
+
+TEST_LINT_MARK_MAKE_OPTS='([[:space:]]+(-[CfjIoW][[:space:]]*[^[:space:]]+|-[A-Za-z]+|--[A-Za-z][A-Za-z-]*(=[^[:space:]]+)?|[A-Za-z0-9_]+=[^[:space:]]+))*'
+TEST_LINT_MARK_GO_OPTS='([[:space:]]+-C[=[:space:]][^[:space:]]+)?'
+TEST_LINT_MARK_CARGO_OPTS='([[:space:]]+(\+[^[:space:]]+|-[A-Za-z-]+(=[^[:space:]]+)?))*'
+
 # The runner calls this after the child command exits successfully. The same
 # exact sentinel is also accepted from PostToolUse when the completed command
 # result is returned directly. Never infer success from generic tool output.
@@ -79,10 +108,10 @@ printf '%s' "$TEST_LINT_MARK_CMD" \
 TEST_LINT_MARK_IS_TEST=0
 TEST_LINT_MARK_IS_LINT=0
 TEST_LINT_MARK_IS_BASHN=0
-TEST_LINT_MARK_TEST_RE='\bmake[[:space:]]+test\b|\bgo[[:space:]]+test\b|\bjq[[:space:]]+empty\b'
-TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bcargo[[:space:]]+test\b|\bpytest\b"
+TEST_LINT_MARK_TEST_RE="\bmake${TEST_LINT_MARK_MAKE_OPTS}[[:space:]]+test\b|\bgo${TEST_LINT_MARK_GO_OPTS}[[:space:]]+test\b|\bjq[[:space:]]+empty\b"
+TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bcargo${TEST_LINT_MARK_CARGO_OPTS}[[:space:]]+test\b|\bpytest\b"
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bnpm[[:space:]]+(run[[:space:]]+)?test\b"
-TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bmake[[:space:]]+check\b"
+TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bmake${TEST_LINT_MARK_MAKE_OPTS}[[:space:]]+check\b"
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bpython3?[[:space:]]+-m[[:space:]]+unittest\b"
 # Must stay in sync with enforce-test-lint-gate.sh's TEST_CMD_RE.
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bgradle[[:space:]]+test\b|\./gradlew[[:space:]]+test\b|\bmvn[[:space:]]+test\b"
@@ -91,9 +120,9 @@ TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bphpunit\b|\bcomposer[[:space
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bswift[[:space:]]+test\b"
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bflutter[[:space:]]+test\b|\bdart[[:space:]]+test\b"
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bctest\b|\bdotnet[[:space:]]+test\b|\bmix[[:space:]]+test\b"
-printf '%s' "$TEST_LINT_MARK_CMD" | grep -qE -- "$TEST_LINT_MARK_TEST_RE" \
+__test_lint_mark_matches "$TEST_LINT_MARK_TEST_RE" "$TEST_LINT_MARK_CMD" \
   && TEST_LINT_MARK_IS_TEST=1
-printf '%s' "$TEST_LINT_MARK_CMD" | grep -qE -- '\b(bash|sh)[[:space:]]+-n\b' \
+__test_lint_mark_matches '\b(bash|sh)[[:space:]]+-n\b' "$TEST_LINT_MARK_CMD" \
   && TEST_LINT_MARK_IS_BASHN=1
 # Lint gates: direct ShellCheck (scripts), containerized golangci-lint/Go vet
 # (Go), Clippy (Rust), `npm run lint` / `npx eslint` (Node/TS), and
@@ -104,10 +133,12 @@ printf '%s' "$TEST_LINT_MARK_CMD" | grep -qE -- '\b(bash|sh)[[:space:]]+-n\b' \
 # separate bare-tool pattern to match), and the packaging-type per-format
 # linters (project_type_conventions.md's Format matrix). Must stay in sync
 # with enforce-test-lint-gate.sh's LINT_CMD_RE.
-TEST_LINT_MARK_LINT_RE='\bshellcheck\b|\bgolangci-lint[[:space:]]+run\b|\bgo[[:space:]]+vet\b|\bcargo[[:space:]]+clippy\b'
+TEST_LINT_MARK_LINT_RE="\\bshellcheck\\b|\\bgolangci-lint[[:space:]]+run\\b"
+TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\\bgo${TEST_LINT_MARK_GO_OPTS}[[:space:]]+vet\\b"
+TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\\bcargo${TEST_LINT_MARK_CARGO_OPTS}[[:space:]]+clippy\\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bnpm[[:space:]]+run[[:space:]]+lint\b|\bnpx[[:space:]]+eslint\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bruff[[:space:]]+check\b|\bruff[[:space:]]+format[[:space:]]+--check\b"
-TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bmake[[:space:]]+check\b"
+TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bmake${TEST_LINT_MARK_MAKE_OPTS}[[:space:]]+check\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bmarkdownlint(-cli2)?\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\btaplo[[:space:]]+lint\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\blintian\b|\brpmlint\b|\bnamcap\b|\bapkbuild-lint\b"
@@ -123,7 +154,7 @@ TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bflutter[[:space:]]+analyze\b
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bclang-tidy\b|\bcppcheck\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bdotnet[[:space:]]+format[[:space:]]+--verify-no-changes\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bmix[[:space:]]+credo\b|\bmix[[:space:]]+format[[:space:]]+--check-formatted\b"
-printf '%s' "$TEST_LINT_MARK_CMD" | grep -qE -- "$TEST_LINT_MARK_LINT_RE" \
+__test_lint_mark_matches "$TEST_LINT_MARK_LINT_RE" "$TEST_LINT_MARK_CMD" \
   && TEST_LINT_MARK_IS_LINT=1
 
 [ "$TEST_LINT_MARK_IS_TEST" = "1" ] || [ "$TEST_LINT_MARK_IS_BASHN" = "1" ] || [ "$TEST_LINT_MARK_IS_LINT" = "1" ] || exit 0

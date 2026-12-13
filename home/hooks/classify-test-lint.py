@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Classify direct or container/VM-mediated test and lint commands."""
+"""Classify direct or wrapped test and lint commands."""
 
 import os
 import shlex
 import sys
 
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish"}
-CONTAINERS = {"docker", "podman", "nerdctl", "docker-compose", "podman-compose"}
+CONTAINERS = {
+    "docker", "podman", "nerdctl", "finch", "docker-compose", "podman-compose",
+}
 BUILD_TOOLS = {"bazel", "bazelisk", "buck", "buck2", "pants", "ninja", "meson"}
 TEST_RUNNERS = {
     "pytest",
@@ -168,9 +170,26 @@ def unwrap(argv):
             "nice",
             "ionice",
             "stdbuf",
+            "setsid",
+            "unbuffer",
+            "chrt",
+            "flock",
         }:
             args.pop(0)
-            while args and args[0].startswith("-"):
+            value_flags = {
+                "ionice": {"-c", "-n", "-p"},
+                "nice": {"-n"},
+                "stdbuf": {"-i", "-o", "-e"},
+                "flock": {"-E", "-w"},
+            }.get(name, set())
+            while args:
+                if args[0] in value_flags:
+                    del args[:2]
+                elif args[0].startswith("-"):
+                    args.pop(0)
+                else:
+                    break
+            if name == "flock" and args:
                 args.pop(0)
             continue
         if name == "env":
@@ -308,6 +327,25 @@ def unwrap(argv):
                     tail.pop(0)
                 return unwrap(tail)
             return args
+        if name in {"kubectl", "oc"} and len(args) > 2 and args[1] == "exec":
+            rest = args[2:]
+            index = 0
+            value_flags = {"-c", "--container", "-n", "--namespace", "-i", "--pod-running-timeout"}
+            while index < len(rest):
+                token = rest[index]
+                if token == "--":
+                    index += 1
+                    break
+                if token in value_flags:
+                    index += 2
+                elif token.startswith("-"):
+                    index += 1
+                else:
+                    index += 1
+                    if index < len(rest) and rest[index] == "--":
+                        index += 1
+                    break
+            return unwrap(rest[index:])
         if name in {"incus", "lxc"} and len(args) > 2 and args[1] == "exec":
             rest = args[2:]
             index = 1
@@ -413,6 +451,12 @@ def classify(argv):
     # Project task runners expose conventional validation target names.
     if cmd in {"make", "gmake", "just", "task", "invoke"}:
         targets = set(rest)
+        for flag in ("-C", "-f", "--directory", "--file"):
+            if flag in rest:
+                index = rest.index(flag)
+                targets.discard(rest[index])
+                if index + 1 < len(rest):
+                    targets.discard(rest[index + 1])
         if targets & {"test", "tests", "check", "check-all", "validate", "verify"}:
             result.add("test")
         if targets & {"lint", "lint-all", "check", "check-all", "format-check"}:
@@ -452,13 +496,21 @@ def classify(argv):
     # General test runners and language-native test commands.
     if cmd in TEST_RUNNERS:
         result.add("test")
-    if cmd == "go" and first == "test":
+    go_args = list(rest)
+    if cmd == "go" and len(go_args) > 1 and go_args[0] == "-C":
+        go_args = go_args[2:]
+    elif cmd == "go" and go_args[:1] and go_args[0].startswith("-C="):
+        go_args = go_args[1:]
+    if cmd == "go" and go_args[:1] == ["test"]:
         result.add("test")
-    if cmd == "go" and rest[:2] == ["mod", "verify"]:
+    if cmd == "go" and go_args[:2] == ["mod", "verify"]:
         result.add("test")
-    if cmd == "cargo" and (first == "test" or rest[:2] == ["nextest", "run"]):
+    cargo_args = list(rest)
+    while cargo_args and cargo_args[0].startswith("+"):
+        cargo_args.pop(0)
+    if cmd == "cargo" and (cargo_args[:1] == ["test"] or cargo_args[:2] == ["nextest", "run"]):
         result.add("test")
-    if cmd == "cargo" and first == "check":
+    if cmd == "cargo" and cargo_args[:1] == ["check"]:
         result.add("test")
     if cmd == "xcodebuild" and first == "test":
         result.add("test")
@@ -617,11 +669,11 @@ def classify(argv):
         result.add("lint")
     if cmd == "pre-commit" and first == "run":
         result.add("lint")
-    if cmd == "cargo" and first in {"audit", "deny"}:
+    if cmd == "cargo" and cargo_args[:1] in (["audit"], ["deny"]):
         result.add("lint")
-    if cmd == "go" and first == "vet":
+    if cmd == "go" and go_args[:1] == ["vet"]:
         result.add("lint")
-    if cmd == "cargo" and (first == "clippy" or first == "fmt" and "--check" in rest):
+    if cmd == "cargo" and (cargo_args[:1] == ["clippy"] or cargo_args[:1] == ["fmt"] and "--check" in cargo_args):
         result.add("lint")
     if cmd == "ruff" and (first == "check" or rest[:2] == ["format", "--check"]):
         result.add("lint")
