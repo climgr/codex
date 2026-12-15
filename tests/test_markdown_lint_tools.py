@@ -1,6 +1,8 @@
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -8,6 +10,7 @@ from pathlib import Path
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 CLASSIFIER = PROJECT_DIR / "home/hooks/classify-test-lint.py"
 TOOLCHAIN_HOOK = PROJECT_DIR / "home/hooks/block-host-toolchain.sh"
+TEST_LINT_MARK_HOOK = PROJECT_DIR / "home/hooks/test-lint-mark.sh"
 
 
 def classify(*command):
@@ -97,6 +100,39 @@ class MarkdownLintToolTests(unittest.TestCase):
         for command, expected in commands:
             with self.subTest(command=command):
                 self.assertEqual(classify(*command), expected)
+
+    def test_marker_records_make_test_through_the_gate_runner(self):
+        with tempfile.TemporaryDirectory() as marker_root:
+            session_id = "gate-marker-regression"
+            payload = {
+                "session_id": session_id,
+                "cwd": str(PROJECT_DIR),
+                "tool_name": "Bash",
+                "tool_input": {
+                    "command": (
+                        f'bash "{PROJECT_DIR / "home/hooks/test-lint-run.sh"}" '
+                        "test -- make test"
+                    )
+                },
+                "tool_response": "CODEX_TEST_LINT_GATE_V1:PASS:test",
+            }
+            env = os.environ.copy()
+            env["TMPDIR"] = marker_root
+            subprocess.run(
+                ["bash", str(TEST_LINT_MARK_HOOK)],
+                input=json.dumps(payload),
+                check=True,
+                text=True,
+                env=env,
+            )
+            marker = (
+                Path(marker_root)
+                / "codex-hooks/test-lint-guard"
+                / session_id
+                / "test"
+            )
+            self.assertTrue(marker.is_file())
+            self.assertEqual(marker.read_text().splitlines(), [str(PROJECT_DIR)])
 
     def test_bash_syntax_check_does_not_count_as_running_a_test_script(self):
         self.assertEqual(classify("bash", "-n", "tests/test_api.sh"), set())

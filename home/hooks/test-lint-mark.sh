@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202612131636-git
+##@Version           :  202612141939-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -14,6 +14,7 @@
 # @@Changelog        :  20261122: Recognize unittest commands accepted by the gate classifier.
 # @@Changelog        :  20261213: Recognize additional test runners and language/infra linters as gate evidence.
 # @@Changelog        :  20261213: Recognize wrapped gate commands and reject reader/printer mentions as marker evidence.
+# @@Changelog        :  20261214: Ignore the runner's test-mode argument while checking for inert commands.
 # @@Changelog        :  20261009: Let the runner record completion after the child command exits.
 # @@TODO             :  None
 # @@Other            :  The runner invokes this after observing the child exit status; PostToolUse also accepts its PASS sentinel when returned directly.
@@ -24,7 +25,7 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202612131558-git"
+VERSION="202612141939-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -euo pipefail
 
@@ -68,7 +69,7 @@ TEST_LINT_MARK_RESPONSE=$(printf '%s' "$TEST_LINT_MARK_INPUT" | jq -r '
 # command in its shell segment. The runner classifier is the primary check;
 # this also validates PostToolUse completion sentinels.
 __test_lint_mark_matches() {
-  local re="$1" cmd="$2" seg hit off before word syntax_flag shell_seen
+  local re="$1" cmd="$2" seg hit off before word syntax_flag shell_seen runner_seen
   while IFS= read -r seg; do
     seg="${seg#"${seg%%[![:space:]]*}"}"
     [ -z "$seg" ] && continue
@@ -78,9 +79,18 @@ __test_lint_mark_matches() {
     before="${seg:0:off}"
     syntax_flag=0
     shell_seen=0
+    runner_seen=0
     for word in $before; do
       word="${word//[\"\']/}"
       word="${word##*/}"
+      if [ "$word" = "test-lint-run.sh" ]; then
+        runner_seen=1
+        continue
+      fi
+      if [ "$word" = "test" ] && [ "$runner_seen" = "1" ]; then
+        runner_seen=0
+        continue
+      fi
       case "$word" in
         echo|printf|cat|grep|egrep|fgrep|rg|less|more|head|tail|sed|awk|man|which|type|whereis|ls|find|jq|wc|diff|git) continue 2 ;;
         shellcheck|shfmt|chmod|chown|stat|file|cp|mv|rm|touch|vim|vi|nano|bat|realpath|dirname|basename|readlink|test|\[) continue 2 ;;
@@ -110,7 +120,7 @@ case "$TEST_LINT_MARK_RESULT" in
   *) exit 0 ;;
 esac
 printf '%s' "$TEST_LINT_MARK_CMD" \
-  | grep -qE -- "test-lint-run\\.sh\\\"?[[:space:]]+${TEST_LINT_MARK_RESULT_KIND}[[:space:]]+--" \
+  | grep -qE -- "test-lint-run\\.sh\"?[[:space:]]+${TEST_LINT_MARK_RESULT_KIND}[[:space:]]+--" \
   || exit 0
 
 TEST_LINT_MARK_IS_TEST=0
