@@ -29,12 +29,13 @@ class StaticVendorHookTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_root:
             root = Path(temp_root)
             allowed = (
-                root / "static/vendor/library/index.js",
-                root / "static/vendor/vendor/nested.js",
+                root / "src/server/static/vendor/library/index.js",
+                root / "src/server/static/vendor/vendor/nested.js",
             )
             forbidden = (
                 root / "vendor/library/index.js",
                 root / "src/vendor/library/index.js",
+                root / "static/vendor/library/index.js",
             )
 
             for path in allowed:
@@ -56,8 +57,9 @@ class StaticVendorHookTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_root:
             root = Path(temp_root)
             content = 'const value = "x"; // third-party note\n'
-            allowed = root / "static/vendor/library/index.js"
+            allowed = root / "src/server/static/vendor/library/index.js"
             forbidden = root / "src/index.js"
+            other_vendor = root / "static/vendor/library/index.js"
 
             allowed_result = run_write_hook(
                 "comment-placement-guard.sh", allowed, content
@@ -70,12 +72,20 @@ class StaticVendorHookTests(unittest.TestCase):
             self.assertEqual(forbidden_result.returncode, 2, forbidden_result.stderr)
             self.assertIn("inline comment", forbidden_result.stdout)
 
-    def test_marker_hook_skips_static_vendor_files(self):
+            other_vendor_result = run_write_hook(
+                "comment-placement-guard.sh", other_vendor, content
+            )
+            self.assertEqual(
+                other_vendor_result.returncode, 2, other_vendor_result.stderr
+            )
+
+    def test_marker_hook_skips_server_static_vendor_files(self):
         with tempfile.TemporaryDirectory() as temp_root:
             root = Path(temp_root)
             marker = "# " + "TO" + "DO" + ": third-party note\n"
-            allowed = root / "static/vendor/library/module.py"
+            allowed = root / "src/server/static/vendor/library/module.py"
             forbidden = root / "src/module.py"
+            other_vendor = root / "static/vendor/library/module.py"
 
             allowed_result = run_write_hook("no-todo-comments.sh", allowed, marker)
             self.assertEqual(allowed_result.returncode, 0, allowed_result.stderr)
@@ -85,6 +95,13 @@ class StaticVendorHookTests(unittest.TestCase):
             )
             self.assertEqual(forbidden_result.returncode, 2, forbidden_result.stderr)
             self.assertIn("marker", forbidden_result.stdout)
+
+            other_vendor_result = run_write_hook(
+                "no-todo-comments.sh", other_vendor, marker
+            )
+            self.assertEqual(
+                other_vendor_result.returncode, 2, other_vendor_result.stderr
+            )
 
 
 if __name__ == "__main__":

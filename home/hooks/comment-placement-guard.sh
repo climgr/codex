@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202612151629-git
+##@Version           :  202612151730-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -10,7 +10,7 @@
 # @@Created          :  Sunday, August 30, 2026 23:00 EDT
 # @@File             :  comment-placement-guard.sh
 # @@Description      :  PreToolUse Write+Edit hook: blocks comment syntax in .json files and inline trailing comments in common source files, a previously prose-only rule.
-# @@Changelog        :  static/vendor/** is exempt from the comment style guard because third-party web assets are not edited to fit our style. Earlier: Decode the stdin payload file as UTF-8 with replacement and fail open on any parse exception (not only JSONDecodeError) — a non-UTF-8 byte previously raised UnicodeDecodeError and surfaced as a hook error.
+# @@Changelog        :  src/server/static/vendor/** is exempt from the comment style guard because third-party web assets are not edited to fit our style. Earlier: Decode the stdin payload file as UTF-8 with replacement and fail open on any parse exception (not only JSONDecodeError) — a non-UTF-8 byte previously raised UnicodeDecodeError and surfaced as a hook error.
 # @@TODO             :  None
 # @@Other            :  String-aware JSON check; narrow extension-list inline check; exempts `# noqa`/`# type: ignore`/`// nolint` and CI SHA-pin annotations.
 # @@Resource         :  AGENTS.md - Code & Files, comment_conventions.md
@@ -20,7 +20,7 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202612151629-git"
+VERSION="202612151730-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -euo pipefail
 
@@ -96,8 +96,8 @@ basename = os.path.basename(file_path)
 if basename == "COMMIT_MESS":
     sys.exit(0)
 
-# Third-party web assets under static/vendor/ are not edited to fit our comment style.
-if re.search(r"(^|/)static/vendor/", file_path.replace(os.sep, "/")):
+# Third-party web assets under src/server/static/vendor/ are not edited to fit our comment style.
+if re.search(r"(^|/)src/server/static/vendor/", file_path.replace(os.sep, "/")):
     sys.exit(0)
 
 _, ext = os.path.splitext(basename)
