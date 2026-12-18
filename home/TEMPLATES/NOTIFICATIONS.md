@@ -389,7 +389,7 @@ MAINTENANCE: Temporarily offline
 SMTP can be configured through multiple methods, checked in this order:
 
 1. **Environment Variables** (`SMTP_*`; override file settings)
-2. **Configuration Files** (`server.yml` / `yaml.d/`, credentials in `secrets.yml`; the admin UI writes the owning area file)
+2. **Configuration Files** (`server.yml` / `yaml.d/`, credentials in `secrets.yml`; the admin UI writes the owning area file) under `notify.email.smtp_host`, `notify.email.smtp_port`, `notify.email.smtp_username`, `notify.email.smtp_password`, `notify.email.smtp_tls`, `notify.email.from_name`, and `notify.email.from_email`
 3. **Auto-Detection** (Automatic local server detection; the detected `host:port` is saved to `server.yml`)
 
 #### Environment Variable Support (Optional)
@@ -1397,7 +1397,13 @@ DON'T:
 // Example SMTP configuration loader
 function loadSMTPConfig() {
   // 1. Merge configuration files (server.yml, yaml.d/, secrets.yml)
-  const fileConfig = config.get('server.notifications.email.smtp');
+  const fileConfig = {
+    host: config.get('notify.email.smtp_host'),
+    port: config.get('notify.email.smtp_port'),
+    username: config.get('notify.email.smtp_username'),
+    password: config.get('notify.email.smtp_password'),
+    tls: config.get('notify.email.smtp_tls'),
+  };
 
   // 2. Environment variables override file values
   const merged = {

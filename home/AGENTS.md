@@ -122,7 +122,11 @@ spec or tracking files in the upstream tree.
   templates, examples, CI, Makefiles, instruction files, IDEA, TODO, and specs.
   Read every hit and classify it as change or keep with a reason. Update all
   places that state the rule, search again, and account for every remaining
-  match. Keep changes within the defined working set; no drive-by edits.
+  match. Verify every claim in new text against its owner: for each named
+  table, file, key, route, role, command, or ordering, confirm its location,
+  ownership, type, sequence, failure behavior, and what happens if a process
+  stops between dependent steps. Keep changes within the defined working set;
+  no drive-by edits.
 - Create complete implementations. Do not leave stubs, TODO/FIXME/HACK
   comments, or commented-out code in committed code.
 - Put comments above the code they describe; keep each single-line comment at

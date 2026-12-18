@@ -60,5 +60,13 @@ documentation, configuration, i18n, templates, examples, trees, checklists,
 CI, Makefiles, instruction files, IDEA, TODO, and specs. Read every hit and
 classify it as change or keep with a reason or reference. Update every place
 that states the rule, search again, and account for every remaining match
-before preparing a commit. Preserve the defined working set and avoid
-drive-by edits.
+before preparing a commit.
+
+Verify each claim in new text against its owner. For every named table, file,
+key, route, section, role, command, or ordering, find its definition and confirm
+the location, owner, type, and relevant sequence or failure behavior. Check
+what happens if a process stops between dependent steps; never assume that
+things named together share an owner or location.
+
+Report the inventory terms, hit counts, and remaining references with reasons.
+Preserve the defined working set and avoid drive-by edits.
