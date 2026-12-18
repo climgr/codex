@@ -228,6 +228,7 @@ dist/
 ## What is NOT ignored
 
 - `.env.example`, `.env.sample`, `app.env.example`, `app.env.sample`, `default.env.example`, `default.env.sample` — committed; they are safe templates
+- `.github/trufflehog-exclude.txt` may exclude `.env.example`, `.env.sample`, and fixture directories because they intentionally contain placeholder secrets.
 - `!*/README*` — README files are always kept
 - Legacy Claude team config — `.claude/settings.json`, `.claude/CLAUDE.md`, `.claude/plans/`, `.claude/commands/`, `.claude/agents/`, `.claude/hooks/` — committed; personal settings and runtime files listed above are ignored
 - `AGENTS.md`, `.codex/agents/`, `.codex/skills/`, `.codex/hooks/` — commit only when intended as shared project policy

@@ -51,3 +51,14 @@ alone:
 
 Only create a new entry when the search comes up empty; edit the existing
 entry in place otherwise.
+
+## Whole-Topic Inventory
+
+Before the first edit to a topic, list its names, synonyms, filenames, numbers,
+limits, and rule words. Search the whole project across code, tests,
+documentation, configuration, i18n, templates, examples, trees, checklists,
+CI, Makefiles, instruction files, IDEA, TODO, and specs. Read every hit and
+classify it as change or keep with a reason or reference. Update every place
+that states the rule, search again, and account for every remaining match
+before preparing a commit. Preserve the defined working set and avoid
+drive-by edits.

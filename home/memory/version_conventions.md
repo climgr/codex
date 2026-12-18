@@ -18,7 +18,7 @@ CI derives the version from the channel (see CI/CD Version Precedence). `release
 - Only the Makefile reads it (local testing and debugging); CI/CD never reads it
 - Makefile: `VERSION ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || echo devel; fi)`
 - `?=` lets an explicitly set `VERSION` env var override it: `make build VERSION=1.3.1-rc1` (user only; AI never sets `VERSION`)
-- If `release.txt` is empty or missing, the devel rule applies: the short commit id, or `devel` outside a git checkout. The reported version (`--version`) is SemVer for a release, `YYYYMMDDHHMMSS-beta` for a beta, and the short commit id for a devel build inside a git checkout; the word `devel` appears only for a local build outside a git checkout, and `dev` only when none of these apply
+- If `release.txt` is empty or missing, the devel rule applies: the short commit id, or `devel` outside a git checkout. The reported version (`--version`) is SemVer for a stable release, timestamp-beta or SemVer-beta for a beta (optionally prefixed with `v` or `V`), and the short commit id for a devel build inside a git checkout; the word `devel` appears only for a local build outside a git checkout, and `dev` only when none of these apply
 
 ---
 
@@ -29,7 +29,7 @@ release.txt
     └─> Makefile VERSION variable
             ├─> Binary  — LDFLAGS / env var → --version output
             ├─> Docker  — image tags: :{version}, :latest, :YYMM, :{commit}
-            └─> Release — GitHub release tag v{version}, checksum file, SBOM
+            └─> Release — GitHub release tag {version} (optional leading v or V), checksum file, SBOM
 ```
 
 Every downstream consumer reads from the single Makefile `VERSION` variable (local builds) — never re-reads `release.txt` directly. CI computes `VERSION` per channel and never reads `release.txt`.
@@ -113,16 +113,16 @@ BUILD_DATE = os.environ.get("BUILD_DATE", "unknown")
 
 ## Git Release Tag Convention
 
-A stable git tag is always the strict SemVer form `vMAJOR.MINOR.PATCH` (the release trigger is `v*`); CI strips the leading `v` to get the version, and `release.txt` (local builds) never carries the `v`:
+A stable git tag is strict SemVer `MAJOR.MINOR.PATCH`, optionally prefixed with `v` or `V`; release triggers accept prefixed and unprefixed tags and CI strips the optional prefix. `release.txt` never carries a prefix:
 
 ```
 release.txt: 1.3.0
 git tag:     v1.3.0
 ```
 
-A beta release name has no `v` (`20251205143022-beta`). The devel release is ONE rolling release named `devel`: each devel build deletes and replaces the previous one.
+A beta tag may be a timestamp (`20251205143022-beta`) or strict SemVer (`1.2.3-beta`), optionally prefixed with `v` or `V`. The devel release is ONE rolling release named `devel`: each devel build deletes and replaces the previous one.
 
-CI detects a tagged release via `startsWith(github.ref, 'refs/tags/v')`.
+CI detects stable tags with `^[vV]?[0-9]+\.[0-9]+\.[0-9]+$` and strips an optional leading `v` or `V`.
 
 ---
 
@@ -131,7 +131,7 @@ CI detects a tagged release via `startsWith(github.ref, 'refs/tags/v')`.
 1. Edit `release.txt` (if the project keeps one) — update to the new semver string
 2. For Rust: `[package] version` in `Cargo.toml` is only the fallback when `VERSION` is unset — bump it only when the project keeps it current
 3. Commit: `📦 Bump version to {version} 📦` — standalone commit, no other changes
-4. CI tags on release: `git tag v{version}` (triggered by the release workflow or manually for hotfixes)
+4. CI tags on release with strict SemVer, optionally prefixed by `v` or `V` (triggered by the release workflow or manually for hotfixes)
 
 Never mix a version bump with feature or fix changes — version bump is always its own commit.
 
@@ -141,9 +141,9 @@ Never mix a version bump with feature or fix changes — version bump is always 
 
 CI/CD (workflows never read `release.txt` or the `VERSION` env var):
 
-1. Release (tag push): the pushed tag with a leading `v` stripped (`v1.2.3` gives `1.2.3`; a stable tag without the `v` is not a release tag)
+1. Release (tag push): the pushed strict SemVer tag with an optional leading `v` or `V` stripped (`v1.2.3`, `V1.2.3`, and `1.2.3` all give `1.2.3`)
 2. Devel: `git rev-parse --short=7 HEAD`
-3. Beta: the `YYYYMMDDHHMMSS-beta` tag version
+3. Beta: timestamp-beta or SemVer-beta tag version, optionally prefixed with `v` or `V`
 
 Local builds (Makefile only — testing and debugging):
 

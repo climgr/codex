@@ -121,7 +121,7 @@ Always run with `fetch-depth: 0` (GitHub/Gitea/Forgejo) or `GIT_DEPTH: 0` (GitLa
     extra_args: --results=${{ steps.scope.outputs.results }} --exclude-paths=.github/trufflehog-exclude.txt
 ```
 
-PR and push-to-existing-branch scans cover the commit range and block on `verified` and `unknown`; a zero-SHA new branch, schedule, or manual dispatch scans the full history and blocks on `verified` only. `unverified` is reported and does not fail. `--only-verified` is not used. The allowlist is the inline `trufflehog:ignore` comment (no root config file). `.github/trufflehog-exclude.txt` (same path on every provider) holds one regex per line, no comments, only files the project does not author (`^go\.sum$` or `^Cargo\.lock$`, `^AI\.md$`); each addition needs a reason in the commit message. GitLab and Jenkins full-history scans use `--results=verified` instead of the range form.
+PR and push-to-existing-branch scans cover the commit range and block on `verified` and `unknown`; a zero-SHA new branch, schedule, or manual dispatch scans the full history and blocks on `verified` only. `unverified` is reported and does not fail. `--only-verified` is not used. The allowlist is the inline `trufflehog:ignore` comment (no root config file). `.github/trufflehog-exclude.txt` (same path on every provider) holds one regex per line, no comments, only lockfiles, `AI.md`, `.env.example`, `.env.sample`, and fixtures; each addition needs a reason in the commit message. GitLab and Jenkins full-history scans use `--results=verified` instead of the range form.
 
 **Never use `base: ${{ github.event.repository.default_branch }}`** — after a push, `default_branch` resolves to the commit that was just pushed (same as HEAD), triggering truffleHog's "BASE and HEAD commits are the same" guard and skipping the scan entirely. Use `github.event.before` / `github.event.after` to pass the actual pre/post-push SHAs.
 
@@ -260,7 +260,7 @@ pipeline {
             }
         }
         stage('Release') {
-            when { tag 'v*' }
+            when { tag '[vV]?[0-9]+.[0-9]+.[0-9]+' }
             steps {
                 sh '# build artifacts, checksums, SBOM, publish'
             }
@@ -451,14 +451,14 @@ jobs:
 |------|-------------|
 | **NEVER use Makefile in CI** | Workflows have explicit commands with all env vars |
 | **Multi-platform parity** | All five providers must match — same platforms, same env vars, same logic |
-| **VERSION precedence** | CI release = pushed tag with `v` stripped; CI devel = short commit id; CI beta = `YYYYMMDDHHMMSS-beta`; CI never reads `release.txt` or the `VERSION` env var; local Makefile builds = user-set `VERSION` env (AI never sets it) > non-empty `release.txt` > devel rule (short commit id, `devel` outside git) |
+| **VERSION precedence** | CI release = pushed stable SemVer tag with optional `v` or `V` stripped; CI devel = short commit id; CI beta = timestamp-beta or SemVer-beta, optionally prefixed with `v` or `V`; CI never reads `release.txt` or the `VERSION` env var; local Makefile builds = user-set `VERSION` env (AI never sets it) > non-empty `release.txt` > devel rule (short commit id, `devel` outside git) |
 | **Generated text is fully expanded** | Release notes, release names and descriptions, asset names and links, labels, and all other generated workflow text MUST contain real values, never a literal `${VAR}`, `${{ … }}`, or spec placeholder such as `{project_name}`. Shell: build a file with an unquoted heredoc or `printf` (a quoted heredoc is only for text that must stay literal). GitHub/Gitea/Forgejo YAML values use `${{ env.X }}`; shell `${X}` is not expanded there. GitLab keywords outside `script:` (`release:` name, description and assets, `artifacts:paths`) expand only `$VAR` / `${VAR}`, never `${VAR:0:7}` or `${VAR#v}`: compute the value in an upstream job and pass it with a dotenv report. Jenkins: Groovy `"…"` strings interpolate, `'…'` strings do not. Any workflow that builds its own notes or description file runs the guard step below before publishing. |
 | **LDFLAGS** | `-s -w -X 'main.Version=...' -X 'main.CommitID=...' -X 'main.BuildEpoch=...' -X 'main.OfficialSite=...'` (BuildDate is derived from BuildEpoch at runtime, not embedded) |
 | **Docker builds on push to main** | A push to `main`, a version tag, or a `*-beta` tag triggers the Docker image build; branches are local and temporary, never pushed |
 | **Docker tags** | Push to `main` → `{commit}`; `*-beta` tag → adds `beta`; tag → `{version}`, `latest`, `YYMM`, `{commit}` |
 | **Devel image is a job in docker.yml** | `:devel` is built from `docker/Dockerfile.dev` by `build-devel` inside `docker.yml` (daily schedule, push to `main`, and `workflow_dispatch` on `main`), never by a separate workflow or `build-standard` job |
-| **No devel or dev branch** | Devel builds come from `main` only; there is no `master`, `devel`, `dev`, or `beta` branch. A beta is the pushed `YYYYMMDDHHMMSS-beta` tag (`make beta`). |
-| **Pull requests and merges** | A pull request runs `ci.yml` only (build, test, lint, coverage, secret scan, workflow policy) — it never publishes an image or release, and a fork PR receives no secrets. Merging into `main` is a push to that branch, so it triggers `ci.yml`, `devel.yml` (the rolling `devel` release), and `docker.yml` (the `{commit_id}` image and `:devel` image). A beta is a pushed `YYYYMMDDHHMMSS-beta` tag and a stable release is a pushed `v*` tag; neither is ever a merge. A PR and its target branch have different refs, so their concurrency groups never cancel each other. |
+| **No devel or dev branch** | Devel builds come from `main` only; there is no `master`, `devel`, `dev`, or `beta` branch. A beta is a pushed timestamp-beta or SemVer-beta tag, optionally prefixed with `v` or `V`. |
+| **Pull requests and merges** | A pull request runs `ci.yml` only (build, test, lint, coverage, secret scan, workflow policy) — it never publishes an image or release, and a fork PR receives no secrets. Merging into `main` is a push to that branch, so it triggers `ci.yml`, `devel.yml` (the rolling `devel` release), and `docker.yml` (the `{commit_id}` image and `:devel` image). A beta is a pushed timestamp-beta or SemVer-beta tag, optionally prefixed with `v` or `V`; a stable release is a pushed strict SemVer tag, optionally prefixed with `v` or `V`; neither is ever a merge. A PR and its target branch have different refs, so their concurrency groups never cancel each other. |
 | **Workflow permissions** | Default to read-only / least privilege; grant write only to the specific release/publish job that needs it |
 | **Use build image — never install tools inline** | Workflows pull `{project_org}/{project_name}:build` for all build/test/lint/scan steps. Never `apk add`, `apt-get`, `go install`, `cargo install`, or any inline tool install in a workflow step. All tooling lives in `docker/Dockerfile.build`, rebuilt monthly |
 | **Workflow portability — no hardcoded values** | Org name, project name, registry, and official site are never hardcoded. `OFFICIAL_SITE` is optional in CI: `site.txt`, then the `OFFICIAL_SITE` repository secret, then unset; never invent a value. Pass it into the build as an ldflag/build arg. Use provider-supplied variables so workflows work after a fork. GitHub: `github.repository_owner` / `github.event.repository.name`. GitLab: `$CI_REGISTRY_IMAGE` / `$CI_PROJECT_NAMESPACE` / `$CI_PROJECT_NAME`. Jenkins: parse from `${env.GIT_URL}` |
@@ -772,9 +772,9 @@ Direct pushes to the default branch are forbidden except explicit maintainer eme
 | `.github/workflows/ci.yml` | Build, test, coverage, secret scan, vulnerability scan, and workflow policy — all push/PR work in dependency order |
 | `.github/workflows/release.yml` | Tagged/manual release build and publish |
 | `.github/workflows/build-toolchain.yml` | Monthly rebuild of the `:build` toolchain image |
-| `.github/trufflehog-exclude.txt` | truffleHog excluded paths: one regex per line, no comments, only files the project does not author (`^go\.sum$` or `^Cargo\.lock$`, `^AI\.md$`); same path on every provider; each addition needs a reason in the commit message |
+| `.github/trufflehog-exclude.txt` | truffleHog excluded paths: one regex per line, no comments, lockfiles and `AI.md` are non-authored, while `.env.example`, `.env.sample`, and fixtures may contain placeholder secrets by design; same path on every provider; each addition needs a reason in the commit message |
 
-All three workflows are required on every public repo regardless of language. The CI audit checklist includes: `.github/trufflehog-exclude.txt` exists and lists only files the project does not author. `ci.yml` always contains at minimum `secret-scan` (truffleHog, a host-runner job: no `container:`, no `needs`, `fetch-depth: 0`, `--exclude-paths=.github/trufflehog-exclude.txt`) and `workflow-policy` (action pinning check); dependency vulnerability jobs are added only when the corresponding manifest files exist.
+All three workflows are required on every public repo regardless of language. The CI audit checklist includes: `.github/trufflehog-exclude.txt` exists and lists only lockfiles, `AI.md`, `.env.example`, `.env.sample`, and fixture directories. `ci.yml` always contains at minimum `secret-scan` (truffleHog, a host-runner job: no `container:`, no `needs`, `fetch-depth: 0`, `--exclude-paths=.github/trufflehog-exclude.txt`) and `workflow-policy` (action pinning check); dependency vulnerability jobs are added only when the corresponding manifest files exist.
 
 If the project also supports Gitea/Forgejo or Jenkins, the equivalent workflows/pipelines MUST enforce the same gates — not a weaker subset. CI MUST fail when required tests, coverage gates, secret scans, dependency checks, or release validation fail.
 
@@ -815,7 +815,7 @@ The `release` job needs `contents: write` to push the tag — it already has thi
     ref="${{ github.ref }}"
     # Must be triggered by a tag push or workflow_dispatch with a tag input
     if [[ "$ref" != refs/tags/* ]]; then
-      echo "::error::release.yml triggered on non-tag ref '$ref'. Releases require a tag push (refs/tags/v...)."
+      echo "::error::release.yml triggered on non-tag ref '$ref'. Releases require a stable SemVer tag push with optional leading v or V."
       exit 1
     fi
     tag="${ref#refs/tags/}"
@@ -855,13 +855,30 @@ Every push — a normal feature-branch push or an emergency direct push to the d
 
 1. Resolve the provider (see Provider Detection above) and the pushed commit SHA
 2. Check the triggered run's status:
-   - **GitHub**: `gh run list --branch {branch} --commit {sha} --limit 1` then `gh run watch {run-id}` (or `gh run view {run-id} --json status,conclusion`)
+   - **GitHub**: `gh run list --branch {branch} --commit {sha} --limit 1` then `gh run watch {run-id} --interval 60 --exit-status` (or one `gh run view {run-id} --json status,conclusion`).
    - **GitLab**: `curl -qsSf -H "PRIVATE-TOKEN: $GITLAB_TOKEN" ".../repository/commits/{sha}/statuses"`
    - **Gitea / Forgejo**: `curl -qsSf -H "Authorization: token $TOKEN" ".../commits/{sha}/status"`
-   - **Jenkins**: poll the job's `lastBuild/api/json` for `result`
+   - **Jenkins**: check `lastBuild/api/json` no more often than once every 60 seconds
 3. **Build failed** → this is a bug, not a note for later. Diagnose the root cause (missing env var, toolchain drift, flaky test, secret unavailable in CI, platform-specific failure) and fix it with a normal follow-up `gitcommit` — never leave the default branch red
-4. **Build pending/running** → the task is not done yet; wait and re-check rather than reporting success
+4. **Build pending/running** → wait with the provider-safe polling procedure below; do not report success while pending
 5. **No CI config in the project** → this step is a no-op
+
+**Waiting for CI (rate-limit safe).** A run takes minutes to tens of minutes,
+and every status call counts against the provider API limit, so use one
+bounded wait rather than a loop of status calls:
+
+- Find the run once with `gh run list --branch {branch} --commit {sha} --limit 1`;
+  retry that lookup at most three times, 15 seconds apart, then stop and report
+  that no run was triggered.
+- Use one tracked background wait with
+  `gh run watch {run-id} --interval 60 --exit-status`, or, without `gh`, make
+  one status call every 60 seconds or slower. Never poll faster, run several
+  waits for one push, or wait for a run that cannot exist (a `[skip ci]`
+  commit, a documentation-only push, or a project with no CI config).
+- Stop after about 30 status calls and report the running URL. A 403 or 429
+  ends the wait immediately; report the reset time and do not retry before it.
+- After the watch returns, make one final status view. If it failed, fetch that
+  run's failed-job log once.
 
 ## Workflow Creation Order
 

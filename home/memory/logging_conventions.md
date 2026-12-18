@@ -19,12 +19,12 @@ type: user
 Apache Combined Log Format:
 
 ```
-{remote_host} {ident} {auth_user} [{day}/{month}/{year}:{hour}:{min}:{sec} {tz}] "{method} {path} {protocol}" {status} {bytes} "{referer}" "{user_agent}"
+{remote_host} {ident} {auth_user} [{day}/{month}/{year}:{hour}:{min}:{sec} {tz}] "{method} {path} {protocol}" {status} {bytes} "{referer}" "{user_agent}" "{request_id}"
 ```
 
 Example:
 ```
-192.168.1.1 - - [13/May/2026:10:58:00 -0400] "GET /server/healthz HTTP/1.1" 200 42 "-" "curl/8.5.0"
+192.168.1.1 - - [13/May/2026:10:58:00 -0400] "GET /server/healthz HTTP/1.1" 200 42 "-" "curl/8.5.0" "01HZ3X..."
 ```
 
 Default format is `apache`; `nginx` and `json` are also available. Use this format for any HTTP-facing service. Keeps compatibility with `fail2ban`, `goaccess`, `awstats`, and standard log analysis tools.
@@ -90,7 +90,7 @@ Successful (2xx) health requests are never written to `access.log` or to the con
 ### Startup output
 
 - One event = one line, as a plain-text log line; no decorated duplicates (`✅ ...`, `📡 ...`) — the banner is the only decorated output
-- Only the banner and log lines go to the console at startup; no separate "Ready" or "feature enabled" lines
+- Startup banner is emitted only by servers and agents; CLI clients emit no startup banner, preserving one-shot output and direct GUI/TUI launch
 - The banner is built as one string and written in ONE write while holding the logger lock, so no log line lands inside it
 - Banner header: `{app} · {version}`
 - Banner start time follows the server timezone (`TZ`), human-readable (`%B %d, %Y at %H:%M:%S %Z`) — not forced to UTC

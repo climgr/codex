@@ -242,8 +242,8 @@ release:
     - |
       tag="$CI_COMMIT_TAG"
       # Validate tag format
-      if ! printf '%s' "$tag" | grep -qE -- '^v[0-9]+\.[0-9]+\.[0-9]'; then
-        echo "ERROR: Tag '$tag' is not a valid semver tag (expected vX.Y.Z)"
+      if ! printf '%s' "$tag" | grep -qE -- '^[vV]?[0-9]+\.[0-9]+\.[0-9]+$'; then
+        echo "ERROR: Tag '$tag' is not a valid semver tag (expected MAJOR.MINOR.PATCH with optional v/V prefix)"
         exit 1
       fi
       # Build, checksum, SBOM, publish steps here

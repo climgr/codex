@@ -117,6 +117,12 @@ spec or tracking files in the upstream tree.
 - When changing a pattern or identifier, search the defined working set before
   and after the edit. Resolve every remaining match or document it as an
   intentional exception before preparing a commit.
+- Before changing a topic, inventory its names, synonyms, filenames, numbers,
+  limits, and rule words across the project code, tests, docs, config, i18n,
+  templates, examples, CI, Makefiles, instruction files, IDEA, TODO, and specs.
+  Read every hit and classify it as change or keep with a reason. Update all
+  places that state the rule, search again, and account for every remaining
+  match. Keep changes within the defined working set; no drive-by edits.
 - Create complete implementations. Do not leave stubs, TODO/FIXME/HACK
   comments, or commented-out code in committed code.
 - Put comments above the code they describe; keep each single-line comment at

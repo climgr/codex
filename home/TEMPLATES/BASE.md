@@ -39,7 +39,7 @@ IDEA.md is the project PLAN. AI.md (this file) is the SOURCE OF TRUTH.
 ## Project variables
 
 (All project variables in `key: value` form. Required keys at minimum: `project_name`,
-`project_org`, `internal_name`, `internal_org`. Add more as the project needs — `app_name`,
+`project_org`, `internal_name`, `internal_org`. Add more as the project needs — `app_name` (display name; use `project_name` when absent),
 `official_site`, `maintainer_name`, `maintainer_email`, `module_path`, `language`, etc.)
 
 Example:
@@ -364,9 +364,9 @@ Config canon: `server.yml` (node-local), `yaml.d/*.yml` drop-ins and `secrets.ym
 
 **CI/CD** never reads `release.txt` or the `VERSION` environment variable:
 
-1. Release (tag push): the pushed tag with a leading `v` stripped
+1. Release (tag push): the pushed strict SemVer tag with optional `v` or `V` stripped
 2. Devel: the short commit id
-3. Beta: the `YYYYMMDDHHMMSS-beta` tag version
+3. Beta: a timestamp-beta or SemVer-beta tag version, optionally prefixed with `v` or `V`
 
 **Local builds** (Makefile only):
 
@@ -379,7 +379,7 @@ Config canon: `server.yml` (node-local), `yaml.d/*.yml` drop-ins and `secrets.ym
 - Optional single-line file at project root holding the local-build version (semantic versioning, `MAJOR.MINOR.PATCH`, unless IDEA.md documents another scheme)
 - Empty or missing means the devel rule
 - Read only by the Makefile; version strings are never invented by scripts or CI
-- When present, it must match the tag pushed for a release
+- When present, it must match the version portion of the stable SemVer tag pushed for a release (optional `v`/`V` prefix)
 
 ## `site.txt` (Optional)
 
@@ -476,7 +476,7 @@ The project MUST have CI that runs on every push and pull request:
 - Build (all target platforms)
 - Security/vulnerability scan
 - Static-binary self-check (confirm artifact has no unexpected dynamic dependencies)
-- Secret scan (truffleHog) — host-runner job; `verified` findings always block, `unknown` only in push/PR range scans; allowlist via inline `trufflehog:ignore`, never gitleaks; `.github/trufflehog-exclude.txt` lists only files the project does not author
+- Secret scan (truffleHog) — host-runner job; `verified` findings always block, `unknown` only in push/PR range scans; allowlist via inline `trufflehog:ignore`, never gitleaks; `.github/trufflehog-exclude.txt` may list lockfiles, `AI.md`, `.env.example`, `.env.sample`, and fixtures only
 - All five CI providers ship the same gates; dependency updates via Renovate with `pinDigests: true`
 
 ## One Canonical Release Flow
@@ -490,14 +490,14 @@ Channels differ ONLY in context, never in steps:
 | Channel | Trigger | Tag / version identity | Prerelease | Retention |
 |---------|---------|------------------------|------------|-----------|
 | Stable | Version tag | Tag is the version | No | Permanent |
-| Beta | Push of a `YYYYMMDDHHMMSS-beta` tag | Timestamp-beta tag | Yes | Limited |
+| Beta | Push of a timestamp-beta or SemVer-beta tag (optional `v`/`V` prefix) | Beta tag | Yes | Limited |
 | Devel | Schedule and push to `main` | Rolling `devel` tag, deleted and recreated each run; version = short commit id | Yes | Rolling |
 
 Never fork the pipeline logic per channel — one skeleton, parameterized by context.
 
 On GitLab the rolling `devel` release job needs `GITLAB_TOKEN`: NOT auto-set; a project access token with the `api` scope, added as a MASKED CI/CD variable, used to delete the previous `devel` release and tag through the Releases API.
 
-There is no `devel` or `dev` branch: devel builds come from `main` only (there is no `master` and no `beta` branch; a beta is a pushed `YYYYMMDDHHMMSS-beta` tag). A pull request runs CI only and never publishes an image or a release; merging is a push to the target branch and triggers that branch's workflows. A stable release is a tag push, never a merge, and release builds use the pushed tag.
+There is no `devel` or `dev` branch: devel builds come from `main` only (there is no `master` and no `beta` branch; beta tags use a timestamp or SemVer form). A pull request runs CI only and never publishes an image or a release; merging is a push to the target branch and triggers that branch's workflows. A stable release is a tag push, never a merge, and release builds use the pushed tag.
 
 Every workflow (CI and every release channel) must also support an on-demand manual run in addition to its normal trigger, so it can be re-run without a dummy commit — `workflow_dispatch` on GitHub/Gitea/Forgejo; GitLab and Jenkins pipelines are already manually runnable from their own UI with no extra config.
 
@@ -506,7 +506,7 @@ Every workflow (CI and every release channel) must also support an on-demand man
 Before tagging a release:
 
 - [ ] All CI checks green on main
-- [ ] Release tag pushed (`v{version}`); if `release.txt` is present it matches the tag
+- [ ] Stable SemVer release tag pushed (optional leading `v` or `V`); if `release.txt` is present it matches the tag
 - [ ] `IDEA.md` up to date with any new features
 - [ ] `README.md` up to date with any usage changes
 - [ ] `LICENSE.md` up to date with any new dependencies
