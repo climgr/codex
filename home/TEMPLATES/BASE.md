@@ -477,7 +477,7 @@ The project MUST have CI that runs on every push and pull request:
 - Security/vulnerability scan
 - Static-binary self-check (confirm artifact has no unexpected dynamic dependencies)
 - Secret scan (truffleHog) — host-runner job; `verified` findings always block, `unknown` only in push/PR range scans; allowlist via inline `trufflehog:ignore`, never gitleaks; `.github/trufflehog-exclude.txt` may list lockfiles, `AI.md`, `.env.example`, `.env.sample`, and fixtures only
-- All five CI providers ship the same gates; dependency updates via Renovate with `pinDigests: true`
+- All five CI providers ship the same gates; the one exception is `.github/workflows/docs.yml`, a GitHub-only MkDocs build and GitHub Pages deploy while the repository variable `DOCS_PAGES` is `true`. Dependency updates use Renovate with `pinDigests: true`.
 
 ## One Canonical Release Flow
 

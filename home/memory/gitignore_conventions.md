@@ -119,6 +119,9 @@ target/
 binaries/
 releases/
 
+# Legacy CI scratch directory; never create or commit
+.ci-tmp/
+
 # Runtime volume data — NEVER commit (see compose rules below)
 volumes/
 docker/volumes/

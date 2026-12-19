@@ -154,7 +154,8 @@ This table covers files Codex actively manages and files with non-obvious placem
 | `renovate.json` | CI/CD | ✓ | Renovate config covering every ecosystem the project uses |
 | `.trivyignore` | CI/CD | | Trivy ignore list — one finding per line, each with a comment naming the reviewed reason |
 | `mkdocs.yml` | Docs | ✓ | MkDocs configuration |
-| `.readthedocs.yaml` | Docs | ✓ | ReadTheDocs configuration |
+| `.readthedocs.yaml` | Docs | ✓ | ReadTheDocs configuration (publish on Read the Docs, GitHub Pages, or both; when both, the Read the Docs URL is canonical) |
+| `.github/workflows/docs.yml` | Docs | | GitHub-only MkDocs build and GitHub Pages deploy while the consuming repository's `DOCS_PAGES` variable is `true` |
 | `.github/trufflehog-exclude.txt` | CI/CD | | Committed truffleHog exclude list — one regex per line, no comments, lockfiles, `AI.md`, `.env.example`, `.env.sample`, and fixture directories only; no root truffleHog config — the allowlist is the inline `trufflehog:ignore` comment |
 | `.no_push` | Flag file | | Signals `gitcommit` to commit locally without pushing — gitignored, never committed |
 | `.no_git` | Flag file | | Signals tooling to skip git operations entirely — gitignored, never committed |
