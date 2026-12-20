@@ -24,6 +24,9 @@ This repository is the source for user-level Codex configuration and skills. `in
 - Copy the Codex configuration from `home/` to `$HOME/.codex/`, overwriting matching files without deleting unrelated user files.
 - Copy `home/skills/` to `$HOME/.agents/skills/`, overwriting matching skills without deleting unrelated user files.
 - Mark installed shell hooks executable.
+- Protect package-manager-owned system binary directories from direct writes
+  through Bash commands and patch tools; document package-manager and isolated
+  temporary/user-level installation paths as the supported alternatives.
 - Do not update Codex itself, alter Codex authentication, or add/remove MCP servers or plugins.
 - Tell the user to review changed hook definitions with `/hooks` in Codex.
 
@@ -35,7 +38,7 @@ All deployed behavior must use Codex-supported formats and paths. Use `AGENTS.md
 
 There is no build step. Before committing changes:
 
-1. Run shell syntax checks through `bash "$HOME/.codex/hooks/test-lint-run.sh" test -- <command>` so Codex can verify the exit status; run `bash -n` on changed Bash scripts and `sh -n install.sh` through that wrapper.
+1. Run shell syntax checks through `bash "$HOME/.codex/hooks/test-lint-run.sh" test -- <command>` so Codex can verify the exit status; run `bash -n` on changed Bash scripts and `sh -n install.sh` through that wrapper. Run read-only shell formatting checks with `shfmt -d -i 2 -ci` or `shfmt -l -i 2 -ci` through the lint wrapper.
 2. Run the applicable script lint workflow.
 3. Validate `home/config.toml`, all agent TOML files, and `home/hooks.json` with parsers.
 4. Update this file and `README.md` when installer behavior or repository contents change.

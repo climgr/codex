@@ -47,6 +47,12 @@ files: put them in a project-scoped OS temp directory following
 artifacts, and remove temporary artifacts when the task is complete. Never
 modify host configuration, another repository, or global tool configuration
 as a workaround for a project problem.
+Never create, replace, download, patch, or otherwise write a binary directly
+under `/bin/`, `/sbin/`, `/usr/bin/`, or `/usr/sbin/`. Install system binaries
+through the operating system package manager. For temporary tools or test
+shims, use an isolated container/VM or a project-scoped temporary/user-level
+directory; validate downloaded artifacts before use. A temporary download does
+not authorize copying it into a package-manager-owned directory.
 Before running any Git operation, confirm `{project_dir}/.git` exists; if it
 does not, do not run Git commands in that project.
 Follow `~/.codex/memory/path_resolution_conventions.md` for provider and project

@@ -724,7 +724,7 @@ def classify(argv):
         first == "test" or first == "run-script" and "test" in rest[1:]
     ):
         result.add("test")
-    if cmd in {"bash", "sh", "dash", "zsh"} and first == "-n":
+    if cmd in {"bash", "sh", "dash", "zsh", "fish"} and first == "-n":
         result.add("test")
     if cmd in {"python", "python3"} and rest[:2] == ["-m", "py_compile"]:
         result.add("test")
@@ -793,7 +793,7 @@ def classify(argv):
     if cmd in {"npx", "bunx"} and npx_tool == "prettier" and "--check" in rest:
         result.add("lint")
     if cmd in {"shfmt", "swiftformat"} and any(
-        part in {"--diff", "--lint", "--check"} for part in rest
+        part in {"-d", "-l", "--diff", "--lint", "--check"} for part in rest
     ):
         result.add("lint")
     if cmd == "isort" and "--check-only" in rest:

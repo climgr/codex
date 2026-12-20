@@ -79,6 +79,21 @@ class MarkdownLintToolTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(classify(*command), expected)
 
+    def test_shell_format_and_syntax_checks_are_classified(self):
+        commands = (
+            (("shellcheck", "home/hooks/protect-host.sh"), {"lint"}),
+            (("shfmt", "-d", "home/hooks/protect-host.sh"), {"lint"}),
+            (("shfmt", "-l", "home/hooks/protect-host.sh"), {"lint"}),
+            (("shfmt", "--diff", "home/hooks/protect-host.sh"), {"lint"}),
+            (("bash", "-n", "home/hooks/protect-host.sh"), {"test"}),
+            (("sh", "-n", "install.sh"), {"test"}),
+            (("zsh", "-n", "home/hooks/example.zsh"), {"test"}),
+            (("fish", "-n", "home/hooks/example.fish"), {"test"}),
+        )
+        for command, expected in commands:
+            with self.subTest(command=command):
+                self.assertEqual(classify(*command), expected)
+
     def test_project_test_and_lint_scripts_are_classified(self):
         commands = (
             (("tests/run_tests.sh",), {"test"}),

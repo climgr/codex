@@ -18,9 +18,9 @@
 # @@sudo/root        :  no
 # @@Template         :  shell/bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
+# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202610120002-git"
+VERSION="202612200001-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -uo pipefail
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -41,7 +41,6 @@ set -uo pipefail
 #   • chmod/chown/chgrp on any path (e.g. chmod 700 /etc/wireguard)
 #   • mkdir/cp/mv/install/ln to /etc/*, /var/*, /opt/*, /run/*, /usr/local/*, etc.
 #   • Shell redirects to config files (e.g. > /etc/wireguard/wg0.conf)
-#   • tee, wg genkey, and similar pipe-based generators writing to system config paths
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 # Core OS binary dirs — arbitrary writes here = code execution risk.
 PROTECT_HOST_CORE_BINARY='(/bin|/sbin|/usr/bin|/usr/sbin)'
@@ -55,7 +54,7 @@ PROTECT_HOST_HOME_LITERAL="(${PROTECT_HOST_HOME_PATH}|~|\\\$HOME)"
 # Truly destructive verbs: delete and wipe only. chmod/chown are NOT here — they configure, not destroy.
 PROTECT_HOST_DESTRUCTIVE_VERBS='rm|rmd|rmdir|shred|truncate|wipefs'
 # Write verbs that install/overwrite files.
-PROTECT_HOST_WRITE_VERBS='mv|cp|install|ln'
+PROTECT_HOST_WRITE_VERBS='mv|cp|install|ln|tee'
 # Remote/guest command prefixes — payloads sent over SSH or executed in a guest
 # are outside local-host path checks. Newline-separated; consumed by both helpers
 # so the two lists can never drift apart. Entries ending in "-" match as-is
@@ -572,6 +571,15 @@ PROTECT_HOST_BAD_REDIRECT="$(__check_redirects "$PROTECT_HOST_CMD")"
 if [[ -n "$PROTECT_HOST_BAD_REDIRECT" ]]; then
   __block "shell redirect to protected path: $PROTECT_HOST_BAD_REDIRECT"
 fi
+# Rule 5b: common downloaders must not write directly into package-manager-owned
+# executable directories. Stage downloads in a project-scoped temp directory,
+# validate them, then use the package manager for system-wide installation.
+if __match "${PROTECT_HOST_WORD_START}(curl|wget)([^;&|]*[[:space:]](-o|--output|-O|--output-document)(=|[[:space:]])[\"']?${PROTECT_HOST_CORE_BINARY}([/[:space:]]|\$))"; then
+  __block "curl/wget output to a core OS binary directory — stage and validate downloads, then install through the package manager"
+fi
+if __match "${PROTECT_HOST_WORD_START}(mv|cp|install|ln|tee)([^;&|]*[[:space:]])(-t|--target-directory)(=|[[:space:]])[\"']?${PROTECT_HOST_CORE_BINARY}([/[:space:]]|\$)"; then
+  __block "direct write to a core OS binary directory — use the package manager for system-wide installation or a user-level path"
+fi
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 # Rule 6: find -delete or -exec rm in core OS binary paths or on home dir root.
 if __match "${PROTECT_HOST_WORD_START}find[[:space:]]+${PROTECT_HOST_CORE_BINARY}([[:space:]/].*-delete|.*-exec[[:space:]]+rm)"; then
@@ -587,7 +595,7 @@ if __match "${PROTECT_HOST_WORD_START}(${PROTECT_HOST_WRITE_VERBS})${PROTECT_HOS
   __block "mv/cp/install/ln to auth-critical file (/etc/passwd, /etc/shadow, /etc/group, etc.)"
 fi
 if __match "${PROTECT_HOST_WORD_START}(${PROTECT_HOST_WRITE_VERBS})${PROTECT_HOST_TOKEN_GAP}[[:space:]]+${PROTECT_HOST_CORE_BINARY_TAIL}"; then
-  __block "mv/cp/install/ln to core OS binary path — install to /usr/local/bin instead"
+  __block "direct write to a core OS binary directory — use the package manager for system-wide installation or a user-level path"
 fi
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 # Rule 8: raw block-device writers targeting host disks.
