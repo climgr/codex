@@ -312,3 +312,15 @@ These apply to every line of code in every language:
 - Every opened file, socket, or pipe must be closed — `defer f.Close()` (Go), RAII/`Drop` (Rust), `trap`/explicit close (shell)
 - Never `rm -rf "$VAR/"` without a `[ -n "$VAR" ]` guard; never `DROP TABLE` or `DELETE FROM` without a `WHERE`
 - Size-cap all untrusted input before buffering — no `ReadAll`/`read_to_string` on an unbounded network stream without a `LimitedReader`/`take()` guard
+
+## Post-Quantum Readiness
+
+Plan for long-lived confidential data that could be captured now and attacked later. Quantum algorithms threaten RSA and elliptic-curve public-key cryptography; symmetric cryptography is affected differently. Prioritize key establishment and stored ciphertext, then track signature migration as maintained protocols and libraries adopt standardized post-quantum algorithms.
+
+- **Symmetric cryptography and hashes:** keep the existing Argon2id password-hashing parameters. For data that must remain confidential long term, prefer standardized authenticated encryption with 256-bit keys where supported. Use protocol-approved SHA-2 or SHA-3 algorithms and full-length authentication tags; never use MD5 or SHA-1.
+- **Hybrid key establishment:** use a standardized hybrid classical and post-quantum key exchange when the protocol and maintained library support it. NIST standardized ML-KEM in [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final); do not implement or compose post-quantum primitives yourself.
+- **Go TLS:** Go 1.24 added `X25519MLKEM768` support to `crypto/tls` and enables it by default when `tls.Config.CurvePreferences` is nil ([Go 1.24 release notes](https://go.dev/doc/go1.24#crypto/tls)). Avoid overriding `CurvePreferences` or disabling it with `GODEBUG=tlsmlkem=0` unless a documented interoperability issue requires that change.
+- **Other languages and protocols:** verify post-quantum and hybrid support in the exact runtime, protocol, and library versions used. A language or static-linking choice alone does not establish that a connection uses post-quantum key exchange.
+- **Algorithm allowlists:** retain explicit, protocol-appropriate allowlists for certificate, JWT, OIDC, SAML, and signature verification. Reject unapproved or unknown algorithms; update allowlists through reviewed changes when support for a new standardized algorithm is added.
+- **Versioned formats:** where an application defines encrypted or signed formats, include version and key/algorithm identifiers, and reject unknown values. Add a new format version when algorithms change instead of changing the meaning of existing data. Use a standardized hybrid signature only when the protocol and maintained library support it.
+- **Tests:** where the runtime exposes the negotiated TLS group, test hybrid negotiation and classical-only interoperability if the application must support both. Keep the test tied to the runtime/library version and configuration actually shipped.

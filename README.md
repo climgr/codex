@@ -16,7 +16,7 @@ Codex user configuration maintained by the `climgr` organization. `install.sh` d
 | `home/agents/` | Custom agent TOML definitions |
 | `home/skills/` | Codex skills installed into `~/.agents/skills/` |
 | `home/skills/asset-creation/` | Casjays Developments image and icon creation skill and its authoritative visual specification |
-| `home/memory/` | Convention and reference files |
+| `home/memory/` | Convention and reference files, including long-term encryption and post-quantum readiness guidance |
 | `home/TEMPLATES/` | Project and feature specifications |
 | `install.sh` | Installs configuration into `~/.codex/` and skills into `~/.agents/skills/` |
 
