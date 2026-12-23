@@ -65,8 +65,9 @@ where `XXXXXXXX` is exactly 8 random lowercase hex characters — identical to t
 ```bash
 SUFFIX=$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)
 INSTANCE="{project_name}-${SUFFIX}"
+NETWORK="{short_name}-${SUFFIX}"
 
-incus launch {image} "${INSTANCE}" --network {project_name}-test-net
+incus launch {image} "${INSTANCE}" --network "${NETWORK}"
 incus exec "${INSTANCE}" -- {command}
 # ... work ...
 incus delete --force "${INSTANCE}"
@@ -95,12 +96,17 @@ Use a real VM only when a test needs its own kernel, firmware, hardware emulatio
 Test instances must run on an isolated network — never on the default bridge:
 
 ```bash
-incus network create {project_name}-test-net
-incus launch {image} {project_name}-XXXXXXXX --network {project_name}-test-net
+incus network create {short_name}-XXXXXXXX
+incus launch {image} {project_name}-XXXXXXXX --network {short_name}-XXXXXXXX
 # ... run tests ...
 incus delete --force {project_name}-XXXXXXXX
-incus network delete {project_name}-test-net
+incus network delete {short_name}-XXXXXXXX
 ```
+
+An Incus network name is a host interface name (15 characters at most):
+`{short_name}` is the first 6 characters of `{project_name}` (the whole name
+when shorter). Record the exact name and delete the network by it, after its
+instances.
 
 Rules:
 - Create a dedicated network before the first test instance starts; delete it after the last instance stops
@@ -113,37 +119,24 @@ Rules:
 Test containers must run on an isolated network — never on the default bridge:
 
 ```bash
-docker network create --driver bridge --label owner={project_name} \
-  --label deadline="$(( $(date +%s) + 3660 ))" --label run="$DOCKER_RUN_ID" {project_name}-XXXXXXXX
+docker network create --driver bridge {project_name}-XXXXXXXX
 # ... run containers with --network {project_name}-XXXXXXXX ...
 # clean up immediately after
 docker network rm {project_name}-XXXXXXXX
 ```
 
 Rules:
-- A test network uses `{project_name}-XXXXXXXX` (exactly 8 lowercase hex characters) and carries the run labels
+- A test network uses `{project_name}-XXXXXXXX` (exactly 8 lowercase hex characters)
 - Create a named network before the first test container starts; tear it down after the last container stops
 - Never use `--network host` in tests — it exposes the container to the host network and other services
 - Containers in the test network can communicate by service name; no host port mapping required for inter-container traffic
 - Track the network name/ID alongside container IDs for cleanup
 
-## Docker Run Labels and Guard
+## One Run Per Project
 
 - A project has one active build or test run at a time. A run may contain one
   toolchain container and its declared sidecars; a second independent run is
   blocked, including a focused check.
-- Every container and test network carries `owner`, `deadline`, and `run`
-  labels. `deadline` is the run start time plus its configured timeout and 60
-  seconds. `run` is the random `DOCKER_RUN_ID` shared by one Make invocation
-  and its sidecars.
-- The Makefile `DOCKER_GUARD` runs before each toolchain container. A test
-  script that creates a network must run the same guard before creating it.
-  The guard removes this project's exited or expired containers and expired
-  networks by exact names, and exits 75 while another unexpired run is active.
-  It never removes resources without this project's `owner` label.
-- A test script that starts containers without Make must provide the same
-  guard behavior, call it before the first container, and register exact-name
-  cleanup before launch. It must not call `make` to bypass the guard.
 - Do not keep a container alive only to enter it later (`sleep infinity`,
   `tail -f /dev/null`). A container without `--rm` must be stopped and removed
   explicitly; remove anonymous volumes with `docker rm -v`.
