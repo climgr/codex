@@ -6,7 +6,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 CLASSIFIER = PROJECT_DIR / "home/hooks/classify-test-lint.py"
 TOOLCHAIN_HOOK = PROJECT_DIR / "home/hooks/block-host-toolchain.sh"
@@ -182,6 +181,59 @@ class MarkdownLintToolTests(unittest.TestCase):
             self.assertTrue(marker.is_file())
             self.assertEqual(marker.read_text().splitlines(), [str(PROJECT_DIR)])
 
+    def test_runner_records_lint_marker_after_success(self):
+        temp_base = (
+            Path(os.environ.get("TMPDIR", Path.home() / ".local/tmp"))
+            / "climgr/codex/runs"
+        )
+        temp_base.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="codex-lint-marker-", dir=temp_base) as temp_root:
+            session_id = "lint-runner-marker-regression"
+            temp_path = Path(temp_root).resolve()
+            home_dir = Path(temp_root) / "home"
+            config_dir = home_dir / ".codex"
+            config_dir.mkdir(parents=True)
+            (config_dir / "hooks.json").write_text('{"hooks":{"PreToolUse":[]}}\n')
+            shim_dir = Path(temp_root) / "bin"
+            shim_dir.mkdir()
+            shellcheck = shim_dir / "shellcheck"
+            shellcheck.write_text("#!/bin/sh\nprintf 'stub shellcheck passed\\n'\n")
+            shellcheck.chmod(0o755)
+            self.assertTrue(shellcheck.resolve().is_relative_to(temp_path))
+
+            env = os.environ.copy()
+            env["HOME"] = str(home_dir)
+            env["TMPDIR"] = str(Path(temp_root) / "tmp")
+            env["CODEX_SESSION_ID"] = session_id
+            env["PATH"] = f"{shim_dir}{os.pathsep}{env['PATH']}"
+            result = subprocess.run(
+                [
+                    "bash",
+                    str(PROJECT_DIR / "home/hooks/test-lint-run.sh"),
+                    "lint",
+                    "--",
+                    "shellcheck",
+                    "home/hooks/test-lint-mark.sh",
+                ],
+                cwd=PROJECT_DIR,
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
+
+            marker = (
+                Path(temp_root)
+                / "tmp/codex-hooks/test-lint-guard"
+                / session_id
+                / "lint"
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("CODEX_TEST_LINT_GATE_V1:PASS:lint", result.stdout)
+            self.assertIn("stub shellcheck passed", result.stdout)
+            self.assertTrue(marker.is_file())
+            self.assertEqual(marker.read_text().splitlines(), [str(PROJECT_DIR)])
+
     def test_bash_syntax_check_does_not_count_as_running_a_test_script(self):
         self.assertEqual(classify("bash", "-n", "tests/test_api.sh"), set())
         self.assertEqual(classify("bash", "-n", "tests/lint.sh"), set())
@@ -200,6 +252,7 @@ class MarkdownLintToolTests(unittest.TestCase):
                 input=json.dumps(payload),
                 capture_output=True,
                 text=True,
+                check=False,
             )
             with self.subTest(command=command):
                 self.assertEqual(result.returncode, 2)
@@ -223,6 +276,7 @@ class MarkdownLintToolTests(unittest.TestCase):
                 input=json.dumps(payload),
                 capture_output=True,
                 text=True,
+                check=False,
             )
             with self.subTest(command=command):
                 self.assertEqual(result.returncode, 0)
