@@ -254,8 +254,8 @@ Distribution artifacts follow:
 
 | Token | Values |
 |-------|--------|
-| `{platform}` | `linux`, `windows`, `macos`, `freebsd` (normalized — not raw OS values) |
-| `{arch}` | `x86_64`, `aarch64`, `armv7`, `i686` |
+| `{platform}` | `linux`, `darwin`, `windows`, `freebsd` (macOS is always `darwin`, never `macos`) |
+| `{arch}` | `amd64`, `arm64` (never `x86_64` or `aarch64`) |
 | `{.ext}` | `.exe` on Windows; empty elsewhere |
 
 Local/dev artifact name: `{project_name}` (no platform/arch suffix).
@@ -276,11 +276,12 @@ Docker is **REQUIRED**. The language toolchain MUST NOT run on the host.
 
 ```text
 docker/
-├── Dockerfile              # builds the dev/build/test image using official alpine language image
+├── Dockerfile              # builds the dev/build/test image from the standard language image
 ├── docker-compose.yml      # production/human runtime
 ├── docker-compose.dev.yml  # human development only (debug/devel)
 ├── docker-compose.test.yml # automated testing
-├── entrypoint.sh           # sets non-root UID/GID, prepares cache dirs
+├── rootfs/                 # build-time overlay, mirrors the container filesystem
+│   └── usr/local/bin/entrypoint.sh  # sets non-root UID/GID, prepares cache dirs
 └── README.md               # how to build, run tests, run the app
 ```
 
@@ -290,7 +291,7 @@ See `~/.codex/memory/dockerfile_conventions.md` for the required layout, fields,
 
 - Base image: standard maintained image for the language (`casjaysdev/go:latest`, `casjaysdev/rust:latest`, `node:alpine`) — rolling, never pinned to a version tag
 - Non-root user matching host UID/GID by default
-- Language toolchain cache mounted as named volumes
+- Language toolchain caches persist across runs (host directories or named volumes, per the language conventions)
 - `CGO_ENABLED=0` for Go; static linking for Rust; equivalent for other languages
 
 ### Forbidden
@@ -298,7 +299,7 @@ See `~/.codex/memory/dockerfile_conventions.md` for the required layout, fields,
 - Running the language toolchain directly on the host
 - Treating Docker as "CI-only" or "release-only"
 - `--privileged` or `--net=host` without documented justification
-- `docker run` without `--rm` for build/test containers; also flag `-it` on batch commands (breaks CI) and `--name` on batch containers (causes "container already in use" when multiple agents run concurrently)
+- `docker run` without `--rm` for build/test containers, or without `--name "{project_name}-XXXXXXXX"` (8 random lowercase hex characters, so concurrent runs never collide); also flag `-it` on batch commands (breaks CI)
 
 ## Build Rules
 
@@ -318,7 +319,7 @@ The project MUST have a `Makefile` with at minimum these targets:
 | `make test` | Run the test suite inside Docker |
 | `make lint` | Run the linter inside Docker |
 | `make clean` | Remove build artifacts |
-| `make dev` | Start a development shell or dev server inside Docker |
+| `make dev` | Quick single-platform build into a temp dir for local testing |
 | `make release` | Build release artifacts for all targets |
 
 ---
@@ -564,7 +565,7 @@ Must contain:
 - [ ] `release.txt` is empty, missing, or holds the local-build version (optional; CI never reads it)
 - [ ] `docker/Dockerfile` created and builds successfully
 - [ ] `docker/docker-compose.yml`, `docker-compose.dev.yml`, `docker-compose.test.yml` created
-- [ ] `docker/entrypoint.sh` created
+- [ ] `docker/rootfs/usr/local/bin/entrypoint.sh` created
 - [ ] `Makefile` created with required targets
 - [ ] CI workflow created
 - [ ] `TODO.AI.md` generated with PART references on every item
