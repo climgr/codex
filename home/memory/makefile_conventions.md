@@ -135,10 +135,42 @@ DOCKER_CPU_SHARES ?= 256
 # hard ceiling in seconds for ONE container run, so a hung step never holds a container for hours
 DOCKER_TIMEOUT ?= 3600
 
+# Project name is PROJECTNAME in the shared pattern and PROJECT_NAME in the Go and Rust patterns.
+DOCKER_PROJECT_NAME := $(if $(PROJECT_NAME),$(PROJECT_NAME),$(PROJECTNAME))
+
+# One id per make invocation; an exported id lets a calling integration script
+# share one guarded run across its toolchain and sidecar containers.
+DOCKER_RUN_ID := $(if $(DOCKER_RUN_ID),$(DOCKER_RUN_ID),$(shell head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8))
+export DOCKER_RUN_ID
+
+# The guard removes expired or exited resources owned by this project by exact
+# name and exits 75 if a different live run is already active. Invalid deadlines
+# on live resources are treated as expired; a failed stop blocks the new run.
+define DOCKER_GUARD
+now=$$(date +%s); live=0; \
+for row in $$(docker ps -a --filter "label=owner=$(DOCKER_PROJECT_NAME)" --format '{{.Names}}|{{.State}}|{{.Label "deadline"}}|{{.Label "run"}}'); do \
+	name=$${row%%|*}; rest=$${row#*|}; state=$${rest%%|*}; rest=$${rest#*|}; deadline=$${rest%%|*}; run=$${rest#*|}; \
+	if { [ "$$state" = running ] || [ "$$state" = paused ] || [ "$$state" = restarting ]; } && [ "$${deadline:-0}" -gt "$$now" ]; then \
+		[ -n "$$run" ] && [ "$$run" = "$$DOCKER_RUN_ID" ] || live=1; continue; \
+	fi; \
+	if [ "$$state" = running ] || [ "$$state" = paused ] || [ "$$state" = restarting ]; then \
+		if ! docker stop "$$name" >/dev/null 2>&1; then live=1; continue; fi; \
+	fi; \
+	docker rm -v "$$name" >/dev/null 2>&1 && echo "removed expired container $$name"; \
+done; \
+for row in $$(docker network ls --filter "label=owner=$(DOCKER_PROJECT_NAME)" --format '{{.Name}}|{{.Label "deadline"}}'); do \
+	name=$${row%%|*}; deadline=$${row#*|}; \
+	if [ "$${deadline:-0}" -le "$$now" ]; then docker network rm "$$name" >/dev/null 2>&1 && echo "removed expired network $$name"; fi; \
+done; \
+if [ "$$live" = 1 ]; then echo "another run of $(DOCKER_PROJECT_NAME) is active" >&2; exit 75; fi
+endef
+export DOCKER_GUARD
+
 # --no-healthcheck: the toolchain image's service HEALTHCHECK must not poll a one-shot build container
 # timeout -k 30: a hung run is stopped after DOCKER_TIMEOUT seconds and the signal reaches the container
-LANG_DOCKER := timeout -k 30 $(DOCKER_TIMEOUT) docker run --rm --no-healthcheck \
+LANG_DOCKER := sh -c '$$DOCKER_GUARD' && timeout -k 30 $(DOCKER_TIMEOUT) docker run --rm --no-healthcheck \
     --name $(PROJECTNAME)-$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
+    --label owner=$(DOCKER_PROJECT_NAME) --label deadline=$$(( $$(date +%s) + $(DOCKER_TIMEOUT) + 60 )) --label run=$(DOCKER_RUN_ID) \
     --memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) --cpu-shares=$(DOCKER_CPU_SHARES) \
     -v $(PWD):/app \
     -v $(CACHE_DIR):/root/.cache/{lang} \
@@ -172,7 +204,7 @@ LANG_DOCKER := timeout -k 30 $(DOCKER_TIMEOUT) docker run --rm --no-healthcheck 
 
 Go **primary** uses **host bind-mounts** (`GO_CACHE`, `GO_BUILD`) — always `@mkdir -p $(GO_CACHE) $(GO_BUILD)` before the docker run; **fallback** uses the `go-state` named volume (Docker creates it automatically). Rust uses **named volumes** — Docker creates them automatically; no `mkdir -p` needed. Node and Python use **host dir mounts** — always `@mkdir -p` the host dir before the docker run.
 
-- Always `--rm --name $(PROJECTNAME)-XXXXXXXX` — never leave build containers running; the name enables targeted cleanup (`docker stop $(PROJECTNAME)-XXXXXXXX`); `XXXXXXXX` is exactly 8 random lowercase hex characters: `$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)`. Never add `-it` to batch build/test targets (breaks CI — no TTY); `-it` only on explicit interactive-shell targets (e.g. `make shell`)
+- Every container carries the `owner`, `deadline`, and `run` labels; `DOCKER_GUARD` runs before every container start. Always `--rm --name $(PROJECTNAME)-XXXXXXXX` — never leave build containers running; the name enables targeted cleanup (`docker stop $(PROJECTNAME)-XXXXXXXX`); `XXXXXXXX` is exactly 8 random lowercase hex characters: `$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8)`. Never add `-it` to batch build/test targets (breaks CI — no TTY); `-it` only on explicit interactive-shell targets (e.g. `make shell`)
 - Always `-w /app` — explicit working directory
 - Mount project root at `/app` as source; for Go/Rust also mount `$PROJECT_TMP_DIR` at the same path for build output and caches; other languages' output dirs (`dist/`) are subdirs of `/app`
 
