@@ -47,8 +47,9 @@ files: put them in a project-scoped OS temp directory following
 artifacts, and remove temporary artifacts when the task is complete. Never
 modify host configuration, another repository, or global tool configuration
 as a workaround for a project problem.
-Never create, replace, download, patch, or otherwise write a binary directly
-under `/bin/`, `/sbin/`, `/usr/bin/`, or `/usr/sbin/`. Install system binaries
+Never create, replace, download, patch, or otherwise write files directly
+under `/bin/`, `/sbin/`, `/usr/bin/`, `/usr/sbin/`, `/lib/`, `/lib64/`,
+`/usr/lib/`, `/usr/lib64/`, `/usr/libexec/`, or `/boot/`. Install system binaries
 through the operating system package manager. For temporary tools or test
 shims, use an isolated container/VM or a project-scoped temporary/user-level
 directory; validate downloaded artifacts before use. A temporary download does

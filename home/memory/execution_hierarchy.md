@@ -150,6 +150,10 @@ If a container must remain running after the session (e.g. a dev environment sta
 
 ## Project Toolchain Image
 
+### Bash inside containers
+
+Alpine-based `python:alpine` and `node:alpine` images provide BusyBox `sh`, not Bash. If a container command invokes Bash, use a Debian-based image or install Bash in the image first. Do not assume `/bin/bash` exists in a generic Alpine container.
+
 > **Go, Rust, and Android projects default to no `docker/Dockerfile.build`.** For Go use `casjaysdev/go:latest` directly; for Rust use `casjaysdev/rust:latest` directly; for Android use `casjaysdev/android:latest` directly. Exceptions: an image declared in IDEA.md/SPEC.md/AI.md wins; if `docker/Dockerfile.build` exists (genuine custom need, `FROM` the casjaysdev image), use its `:build` image like any other language.
 
 For all other languages: before running any build, test, lint, or tool command, check whether the project has a `docker/Dockerfile.build`. If it does, the project ships a toolchain image tagged `{project_org}/{project_name}:build` (typically `ghcr.io/{org}/{name}:build`). Pull and run inside that image — never on the host, never in a generic `node:alpine` / `python:alpine` container. Generic alpine variants are only a fallback for projects without `docker/Dockerfile.build`.

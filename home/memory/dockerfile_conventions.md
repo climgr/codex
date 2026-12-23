@@ -6,6 +6,8 @@ type: user
 
 ## Location
 
+When a container command invokes Bash, use a Debian-based image or install Bash explicitly. Alpine-based `python:alpine` and `node:alpine` images provide BusyBox `sh`, not Bash.
+
 All Docker assets live under `docker/`. Never in the repo root — that is a forbidden location per `~/.codex/memory/project_files.md`.
 
 **`docker/Dockerfile*` and `docker/rootfs*` are project-specific.** Not every project needs a toolchain image, a devel image, or a rootfs overlay. Include only what the project actually requires:

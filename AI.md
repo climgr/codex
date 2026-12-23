@@ -24,9 +24,10 @@ This repository is the source for user-level Codex configuration and skills. `in
 - Copy the Codex configuration from `home/` to `$HOME/.codex/`, overwriting matching files without deleting unrelated user files.
 - Copy `home/skills/` to `$HOME/.agents/skills/`, overwriting matching skills without deleting unrelated user files.
 - Mark installed shell hooks executable.
-- Protect package-manager-owned system binary directories from direct writes
-  through Bash commands and patch tools; document package-manager and isolated
-  temporary/user-level installation paths as the supported alternatives.
+- Protect core system and boot directories from direct writes
+  through Bash commands, patch tools, and file-write hooks; document
+  package-manager and isolated temporary/user-level installation paths as the
+  supported alternatives.
 - Do not update Codex itself, alter Codex authentication, or add/remove MCP servers or plugins.
 - Tell the user to review changed hook definitions with `/hooks` in Codex.
 

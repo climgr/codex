@@ -37,11 +37,28 @@ def run_patch_guard(patch):
     )
 
 
+def run_file_write_guard(path):
+    payload = {
+        "tool_name": "Write",
+        "cwd": str(PROJECT_DIR),
+        "tool_input": {"file_path": path, "content": "placeholder"},
+    }
+    return subprocess.run(
+        ["bash", str(HOOKS_DIR / "no-forbidden-files.sh")],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 class SystemBinaryPathGuardTests(unittest.TestCase):
     def test_host_guard_blocks_common_direct_writers(self):
         commands = (
             "curl -L https://example.invalid/uname -o /usr/bin/uname",
             "wget https://example.invalid/uname -O /usr/bin/uname",
+            "curl -L https://example.invalid/libx.so -o /usr/lib/libx.so",
+            "wget https://example.invalid/firmware -O /boot/firmware",
             "printf test | tee /usr/sbin/service",
             "cp ./uname /bin/uname",
             "cp -t /usr/bin ./uname",
@@ -58,7 +75,16 @@ class SystemBinaryPathGuardTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_patch_guard_blocks_core_binary_paths(self):
-        for path in ("/usr/bin/uname", "/usr/sbin/service", "/bin/test-tool"):
+        paths = (
+            "/usr/bin/uname",
+            "/usr/sbin/service",
+            "/bin/test-tool",
+            "/usr/lib/libx.so",
+            "/lib64/libx.so",
+            "/usr/libexec/tool",
+            "/boot/firmware",
+        )
+        for path in paths:
             with self.subTest(path=path):
                 patch = (
                     f"*** Begin Patch\n*** Add File: {path}\n"
@@ -66,7 +92,20 @@ class SystemBinaryPathGuardTests(unittest.TestCase):
                 )
                 result = run_patch_guard(patch)
                 self.assertEqual(result.returncode, 2, result.stderr)
-                self.assertIn("core system binary directories", result.stderr)
+                self.assertIn("core system directories", result.stderr)
+
+    def test_file_write_guard_blocks_core_system_paths(self):
+        paths = (
+            "/usr/lib/libx.so",
+            "/lib64/libx.so",
+            "/usr/libexec/tool",
+            "/boot/firmware",
+        )
+        for path in paths:
+            with self.subTest(path=path):
+                result = run_file_write_guard(path)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("core system directories", result.stderr)
 
     def test_patch_guard_allows_project_paths(self):
         result = run_patch_guard(

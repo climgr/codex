@@ -63,14 +63,17 @@ def main():
         else:
             resolved = os.path.normpath(os.path.join(payload.get("cwd", os.getcwd()), file_path))
         normalized_path = os.path.normcase(os.path.realpath(resolved))
-        protected_roots = ("/bin", "/sbin", "/usr/bin", "/usr/sbin")
+        protected_roots = (
+            "/bin", "/sbin", "/usr/bin", "/usr/sbin", "/lib", "/lib64",
+            "/usr/lib", "/usr/lib64", "/usr/libexec", "/boot",
+        )
         if any(
             normalized_path == os.path.normcase(root_path)
             or normalized_path.startswith(os.path.normcase(root_path + os.sep))
             for root_path in protected_roots
         ):
             print(
-                f"BLOCKED: apply_patch cannot modify {resolved}: core system binary directories are package-manager owned; use an isolated or user-level install.",
+                f"BLOCKED: apply_patch cannot modify {resolved}: core system directories are protected; use the OS package manager or an isolated/user-level install.",
                 file=sys.stderr,
             )
             return 2

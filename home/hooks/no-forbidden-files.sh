@@ -32,7 +32,7 @@ fi
 
 INPUT_TMPFILE="$(mktemp)"
 trap 'rm -f "$INPUT_TMPFILE"' EXIT
-printf '%s' "$INPUT" > "$INPUT_TMPFILE"
+printf '%s' "$INPUT" >"$INPUT_TMPFILE"
 
 python3 - "$INPUT_TMPFILE" <<'PYEOF'
 import json
@@ -87,6 +87,25 @@ else:
 
 if not file_path:
     sys.exit(0)
+
+resolved_path = os.path.normcase(
+    os.path.realpath(os.path.join(payload.get("cwd", os.getcwd()), file_path))
+    if not os.path.isabs(file_path) else os.path.realpath(file_path)
+)
+protected_roots = (
+    "/bin", "/sbin", "/usr/bin", "/usr/sbin", "/lib", "/lib64",
+    "/usr/lib", "/usr/lib64", "/usr/libexec", "/boot",
+)
+if any(
+    resolved_path == os.path.normcase(root)
+    or resolved_path.startswith(os.path.normcase(root + os.sep))
+    for root in protected_roots
+):
+    print(
+        f"BLOCKED: cannot write {file_path}: core system directories are protected; use the OS package manager or an isolated/user-level install.",
+        file=sys.stderr,
+    )
+    sys.exit(2)
 
 basename = os.path.basename(file_path)
 norm_path = file_path.replace("\\", "/")

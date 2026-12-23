@@ -20,7 +20,7 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202612200001-git"
+VERSION="202612220001-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -uo pipefail
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -29,7 +29,8 @@ set -uo pipefail
 # ALWAYS blocked on the local host and in parsed SSH payloads:
 #   • Delete/corrupt auth-critical files: /etc/passwd, /etc/shadow, /etc/group,
 #     /etc/gshadow, /etc/sudoers, /etc/master.passwd
-#   • Write arbitrary files into core OS binary dirs: /bin/, /sbin/, /usr/bin/, /usr/sbin/
+#   • Write arbitrary files into core OS dirs: /bin/, /sbin/, /usr/bin/, /usr/sbin/,
+#     /lib/, /lib64/, /usr/lib/, /usr/lib64/, /usr/libexec/, /boot/
 #   • Wipe filesystem root (/) or home directory itself (rm -rf ~)
 #   • Wipe a top-level system dir itself or its contents (rm -rf /etc, rm -rf /etc/*)
 #   • Raw block-device writes (dd/mkfs to /dev/sd*, /dev/nvme*)
@@ -43,7 +44,7 @@ set -uo pipefail
 #   • Shell redirects to config files (e.g. > /etc/wireguard/wg0.conf)
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 # Core OS binary dirs — arbitrary writes here = code execution risk.
-PROTECT_HOST_CORE_BINARY='(/bin|/sbin|/usr/bin|/usr/sbin)'
+PROTECT_HOST_CORE_BINARY='(/bin|/sbin|/usr/bin|/usr/sbin|/lib|/lib64|/usr/lib|/usr/lib64|/usr/libexec|/boot)'
 # Auth-critical files — deleting or overwriting breaks authentication/identity.
 PROTECT_HOST_AUTH_CRITICAL='(/etc/(passwd|shadow|gshadow|group|sudoers|master\.passwd))'
 # Home-directory root only — the home dir ITSELF, not subpaths.
@@ -552,7 +553,7 @@ auth_critical = re.compile(
     r"^/etc/(passwd|shadow|gshadow|group|sudoers|master\.passwd)$"
 )
 core_binary = re.compile(
-    r"^/(bin|sbin|usr/bin|usr/sbin)(/|$)"
+    r"^/(bin|sbin|usr/bin|usr/sbin|lib|lib64|usr/lib|usr/lib64|usr/libexec|boot)(/|$)"
 )
 safe_pseudo = re.compile(
     r"^/dev/(null|stdin|stdout|stderr|tty|fd/\d+|pts/\d+)$"
