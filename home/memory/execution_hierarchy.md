@@ -138,6 +138,28 @@ Every container or Incus instance started by AI must have an explicit lifetime â
 
 If a container must remain running after the session (e.g. a dev environment started at user request), document its name/ID explicitly and tell the user â€” never leave one silently running.
 
+## System Paths Are Never Written
+
+Host files are never written, replaced, or deleted under `/usr`, `/bin`,
+`/sbin`, `/lib`, `/lib64`, `/etc`, `/var`, `/opt`, or `/boot`. On current
+systems `/bin`, `/sbin`, and `/lib` may point into `/usr`. Outside the project
+and its project temp tree (`${TMPDIR:-$HOME/.local/tmp}/{project_org}/{internal_name}/`),
+do not write unless the task names the exact destination. The Local System
+Management Zone permits only an exact user-authorized host path.
+
+- System-wide installations use the OS package manager.
+- Stage downloaded binaries in project temp, validate them, then install them
+  to a user-level path. A staged download does not authorize a system path.
+- Fake commands in tests are written only under a per-run directory created
+  with `mktemp -d` inside project temp. Before writing, verify the variable is
+  non-empty, the directory exists, and its `realpath` stays inside project
+  temp. Put it first on `PATH` for the child process only, remove it on exit,
+  and run the test in a container or VM.
+- Report modified system files at once. Never repair them silently; package
+  reinstallation requires the user's direction.
+- `protect-host.sh`, `apply-patch-policy.py`, and `no-forbidden-files.sh`
+  block writes to core executable, library, and boot directories.
+
 ## Scope
 
 **This applies to everything:** build toolchains (`cargo`, `gradle`, `go build`), project binaries, `./scripts/`, `./tests/`, and system install scripts.
@@ -152,7 +174,12 @@ If a container must remain running after the session (e.g. a dev environment sta
 
 ### Bash inside containers
 
-Alpine-based `python:alpine` and `node:alpine` images provide BusyBox `sh`, not Bash. If a container command invokes Bash, use a Debian-based image or install Bash in the image first. Do not assume `/bin/bash` exists in a generic Alpine container.
+Alpine-based images (`alpine`, `python:alpine`, `node:alpine`) provide BusyBox
+`sh`, not Bash. Scripts with `#!/bin/bash`, `bash -c`, arrays, `[[ ]]`, or
+`set -o pipefail` need an image that has Bash, such as `python:slim`,
+`node:slim`, or `debian:stable-slim`, or must install Bash in the image first
+with `apk add --no-cache bash`. A one-line POSIX `sh -c` check needs neither.
+Choose the test image for the interpreter its scripts need.
 
 > **Go, Rust, and Android projects default to no `docker/Dockerfile.build`.** For Go use `casjaysdev/go:latest` directly; for Rust use `casjaysdev/rust:latest` directly; for Android use `casjaysdev/android:latest` directly. Exceptions: an image declared in IDEA.md/SPEC.md/AI.md wins; if `docker/Dockerfile.build` exists (genuine custom need, `FROM` the casjaysdev image), use its `:build` image like any other language.
 

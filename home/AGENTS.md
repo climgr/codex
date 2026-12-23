@@ -47,13 +47,18 @@ files: put them in a project-scoped OS temp directory following
 artifacts, and remove temporary artifacts when the task is complete. Never
 modify host configuration, another repository, or global tool configuration
 as a workaround for a project problem.
-Never create, replace, download, patch, or otherwise write files directly
-under `/bin/`, `/sbin/`, `/usr/bin/`, `/usr/sbin/`, `/lib/`, `/lib64/`,
-`/usr/lib/`, `/usr/lib64/`, `/usr/libexec/`, or `/boot/`. Install system binaries
-through the operating system package manager. For temporary tools or test
-shims, use an isolated container/VM or a project-scoped temporary/user-level
-directory; validate downloaded artifacts before use. A temporary download does
-not authorize copying it into a package-manager-owned directory.
+Never create, replace, or delete host files under `/usr/`, `/bin/`, `/sbin/`,
+`/lib/`, `/lib64/`, `/etc/`, `/var/`, `/opt/`, or `/boot/`. `/bin`, `/sbin`,
+and `/lib` may be symlinks into `/usr`, so writes through those paths can
+replace package-managed files. Outside the project and its project-scoped temp
+tree, do not write unless the task names the exact destination. System-wide
+installations use the operating system package manager. Stage downloaded
+binaries in project temp, validate them, then install to a user-level path.
+Test shims and fake commands belong in a per-run directory created with
+`mktemp -d` under project temp; verify it exists and resolves inside that tree
+before writing, put it first on `PATH` for the child process only, and remove
+it on exit. Run such tests in a container or VM. Report modified system files;
+never repair them silently. See `memory/execution_hierarchy.md` for details.
 Before running any Git operation, confirm `{project_dir}/.git` exists; if it
 does not, do not run Git commands in that project.
 Follow `~/.codex/memory/path_resolution_conventions.md` for provider and project

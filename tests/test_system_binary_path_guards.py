@@ -96,8 +96,12 @@ class SystemBinaryPathGuardTests(unittest.TestCase):
 
     def test_file_write_guard_blocks_core_system_paths(self):
         paths = (
+            "/usr/bin/tool",
+            "/usr/sbin/service",
+            "/lib/libx.so",
             "/usr/lib/libx.so",
             "/lib64/libx.so",
+            "/usr/lib64/libx.so",
             "/usr/libexec/tool",
             "/boot/firmware",
         )
