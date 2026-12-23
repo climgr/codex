@@ -701,7 +701,7 @@ target project instances by name or add a name={project_name}- filter"
 fi
 # prune subcommands are always a broad sweep — cleanup must target project resources by name.
 if __match_raw "${PROTECT_HOST_WORD_START}(docker|podman)[[:space:]]+(system|builder|buildx|container|image|volume|network)[[:space:]]+prune"; then
-  __block "docker prune is a broad sweep — remove only project-scoped resources by name (docker stop/rm {project_name}-XXXX)"
+  __block "docker prune is a broad sweep — remove only project-scoped resources by name (docker stop/rm {project_name}-XXXXXXXX)"
 fi
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 exit 0

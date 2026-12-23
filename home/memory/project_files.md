@@ -19,7 +19,7 @@ The only exception: report-only files created by AI itself during the current se
 
 ## File Naming Rules
 
-- Documentation is **always** `README.md` — no other casing or name
+- Documentation is **always** `README.md` in the project root — no other casing or name. Other project-level Markdown files in the root and `.github/` use `UPPERCASE.md`; documentation pages under `docs/` and custom Markdown files under `.codex/` use lowercase kebab-case (`docs/index.md`, `docs/brand-assets.md`), while canonical Codex filenames such as `AGENTS.md` keep their required names.
 - License is **always** `LICENSE.md` — project license first, third-party attributions at the bottom
 
 ## Forbidden Files

@@ -395,9 +395,9 @@ if not violations:
 msg = (
     "BLOCKED: container/instance launch missing required naming.\n\n"
     "Every docker container must use --rm (self-remove on exit, no orphans) and\n"
-    "--name {project_name}-XXXX; every incus instance must be launched with\n"
-    "an explicit {project_name}-XXXX instance name (targeted cleanup by name).\n"
-    "XXXX = random 8-character lowercase hexadecimal suffix.\n\n"
+    "--name {project_name}-XXXXXXXX; every incus instance must be launched with\n"
+    "an explicit {project_name}-XXXXXXXX instance name (targeted cleanup by name).\n"
+    "XXXXXXXX = exactly 8 random lowercase hex characters.\n\n"
     "--rm is only exempt for detached (-d/--detach) containers - e.g. a server\n"
     "container a client container/test talks to, kept alive so its logs/state\n"
     "can be inspected after a failure. --name is still mandatory, and anything\n"

@@ -285,7 +285,7 @@ remove only resources owned by this task.
 
 VM provisioning is coordinated by the primary agent. Never let each subagent
 create its own VM by default. Keep the total of AI-created VMs for the current
-project to **at most 4**, identified by the `{project_name}-XXXX` prefix,
+project to **at most 4**, identified by the `{project_name}-XXXXXXXX` prefix,
 across all Codex sessions and agents; VMs from other projects do not count.
 Count VMs that are starting as well as running, and reuse a suitable existing
 VM or provision sequentially before exceeding this cap.
