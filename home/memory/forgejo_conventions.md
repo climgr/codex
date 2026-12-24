@@ -50,7 +50,7 @@ Use `${{ github.* }}`, `GITHUB_ENV` and `GITHUB_OUTPUT` in every workflow:
 
 For all other languages: every workflow in `.forgejo/workflows/` must start with an `ensure-build-image` job that confirms `{project_org}/{project_name}:build` exists in the Forgejo package registry and builds + pushes it from `docker/Dockerfile.build` if missing. All other jobs `needs: ensure-build-image` and run inside `${{ needs.ensure-build-image.outputs.image }}`.
 
-A separate scheduled workflow at `.forgejo/workflows/build-toolchain.yml` rebuilds the `:build` image monthly so the toolchain stays current — analogous to the GitHub `build-toolchain.yml` documented in `cicd_conventions.md`. Push it to the Forgejo registry using `${{ secrets.FORGEJO_TOKEN }}` as the registry password.
+A separate scheduled workflow at `.forgejo/workflows/build-toolchain.yml` rebuilds the `:build` image monthly so the toolchain stays current — analogous to the GitHub `build-toolchain.yml` documented in `cicd_conventions.md`. Push it to the Forgejo registry using `${{ secrets.PKG_REGISTRY_TOKEN }}` as the registry password.
 
 OCI annotations on every image pushed by these workflows: `org.opencontainers.image.source`, `org.opencontainers.image.revision`, `org.opencontainers.image.created`, `org.opencontainers.image.licenses` — populate from `${{ github.repository }}`, `${{ github.sha }}`, build timestamp, and the project license.
 
@@ -154,12 +154,12 @@ In CI:
 ```yaml
 - name: Login to Forgejo registry
   run: |
-    docker login "${{ github.server_url }}" \
-      -u "${{ github.repository_owner }}" \
-      -p "${{ secrets.FORGEJO_TOKEN }}"
+    docker login "${{ vars.PKG_REGISTRY || replace(replace(github.server_url, 'https://', ''), 'http://', '') }}" \
+      -u "${{ vars.PKG_REGISTRY_USER || github.actor }}" \
+      -p "${{ secrets.PKG_REGISTRY_TOKEN }}"
 - name: Build and push
   run: |
-    IMAGE="${{ github.server_url }}/${{ github.repository }}:${{ github.sha }}"
+    IMAGE="${{ vars.PKG_REGISTRY || replace(replace(github.server_url, 'https://', ''), 'http://', '') }}/${{ github.repository }}:${{ github.sha }}"
     docker build -t "$IMAGE" .
     docker push "$IMAGE"
 ```

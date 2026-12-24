@@ -52,7 +52,7 @@ Use `${{ github.* }}`, `GITHUB_ENV` and `GITHUB_OUTPUT` in every workflow. The `
 
 For all other languages: every workflow in `.gitea/workflows/` must start with an `ensure-build-image` job that confirms `{project_org}/{project_name}:build` exists in the Gitea package registry and builds + pushes it from `docker/Dockerfile.build` if missing. All other jobs `needs: ensure-build-image` and run inside `${{ needs.ensure-build-image.outputs.image }}`.
 
-A separate scheduled workflow at `.gitea/workflows/build-toolchain.yml` rebuilds the `:build` image monthly so the toolchain stays current — analogous to the GitHub `build-toolchain.yml` documented in `cicd_conventions.md`. Push it to the Gitea registry using `${{ secrets.GITEA_TOKEN }}` as the registry password.
+A separate scheduled workflow at `.gitea/workflows/build-toolchain.yml` rebuilds the `:build` image monthly so the toolchain stays current — analogous to the GitHub `build-toolchain.yml` documented in `cicd_conventions.md`. Push it to the Gitea registry using `${{ secrets.PKG_REGISTRY_TOKEN }}` as the registry password.
 
 OCI annotations on every image pushed by these workflows: `org.opencontainers.image.source`, `org.opencontainers.image.revision`, `org.opencontainers.image.created`, `org.opencontainers.image.licenses` — populate from `${{ github.repository }}`, `${{ github.sha }}`, build timestamp, and the project license.
 
