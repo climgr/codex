@@ -52,7 +52,7 @@ Use `${{ github.* }}`, `GITHUB_ENV` and `GITHUB_OUTPUT` in every workflow. The `
 
 For all other languages: every workflow in `.gitea/workflows/` must start with an `ensure-build-image` job that confirms `{project_org}/{project_name}:build` exists in the Gitea package registry and builds + pushes it from `docker/Dockerfile.build` if missing. All other jobs `needs: ensure-build-image` and run inside `${{ needs.ensure-build-image.outputs.image }}`.
 
-A separate scheduled workflow at `.gitea/workflows/build-toolchain.yml` rebuilds the `:build` image monthly so the toolchain stays current — analogous to the GitHub `build-toolchain.yml` documented in `cicd_conventions.md`. Push it to the Gitea registry using `${{ secrets.PKG_REGISTRY_TOKEN }}` as the registry password.
+A separate scheduled workflow at `.gitea/workflows/build-toolchain.yml` rebuilds the `:build` image monthly so the toolchain stays current — analogous to the GitHub `build-toolchain.yml` documented in `cicd_conventions.md`. Push it to the Gitea registry using `${{ secrets.PKG_REGISTRY_TOKEN }}` as the registry password (the job token is rejected).
 
 OCI annotations on every image pushed by these workflows: `org.opencontainers.image.source`, `org.opencontainers.image.revision`, `org.opencontainers.image.created`, `org.opencontainers.image.licenses` — populate from `${{ github.repository }}`, `${{ github.sha }}`, build timestamp, and the project license.
 
@@ -147,11 +147,11 @@ docker login {gitea_host} -u {username} -p {token}
 ```
 
 In CI, use an organization-level package-scoped token because the registry
-rejects the job token (`secrets.GITEA_TOKEN`). Set `secrets.PKG_REGISTRY_TOKEN`,
+rejects the job token (`secrets.GITHUB_TOKEN`). Set `secrets.PKG_REGISTRY_TOKEN`,
 `vars.PKG_REGISTRY_USER`, and `vars.PKG_REGISTRY`; the username falls back to
 `github.actor`, and the registry falls back to `github.server_url` without its
 scheme (inside jobs this is the runner bridge address). Secret and variable
-names must not start with `GITEA_` or `GITHUB_`.
+names the project defines must not start with `GITEA_` or `GITHUB_`.
 
 ```yaml
 - name: Login to Gitea registry
@@ -287,11 +287,11 @@ release:
       run: go build -o "binaries/${{ github.event.repository.name }}-${{ github.ref_name }}" ./...
     - name: Create Gitea release
       env:
-        GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+        API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         tag="${{ github.ref_name }}"
         curl -qsSf -X POST \
-          -H "Authorization: token $GITEA_TOKEN" \
+          -H "Authorization: token $API_TOKEN" \
           -H "Content-Type: application/json" \
           "${{ github.server_url }}/api/v1/repos/${{ github.repository }}/releases" \
           -d "{\"tag_name\":\"$tag\",\"name\":\"$tag\",\"body\":\"Release $tag\"}"

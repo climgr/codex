@@ -256,6 +256,8 @@ Badges appear at the top of the README, immediately after the H1 title and descr
 | Release / version | Releases page (e.g. `…/releases`) |
 | License | `LICENSE.md` in the repo root |
 | Docs | Documentation site URL |
+
+**Docs URL (`{docs_url}`), first that applies:** Read the Docs when its URL answers, else GitHub Pages when its URL answers, else the repository's `docs/` on the default branch. The docs badge, footer link, systemd `Documentation=` line and image `documentation` label all follow this order (never the repository root); they are omitted only when none answers.
 | Any other badge | The most relevant page for the metric being displayed |
 
 **The CI badge MUST match the actual hosting platform** — detect by checking for workflow files: `.github/workflows/*.yml` → GitHub Actions; `.gitea/workflows/*.yml` → Gitea/Forgejo; `.gitlab-ci.yml` → GitLab CI; `Jenkinsfile` → Jenkins. Never use a GitHub Actions badge for a GitLab or Gitea project.

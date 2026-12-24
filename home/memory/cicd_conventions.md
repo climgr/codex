@@ -646,7 +646,7 @@ Use 7 days for transient build artifacts; 30 days for release staging artifacts 
 
 `ci.yml` must enforce a minimum coverage threshold. The threshold is defined in `{project_dir}/IDEA.md` under `## Business logic`. If not specified, default is 60%. CI must fail when coverage drops below the threshold — a passing build with uncovered code is a silent regression.
 
-**Go:** collect coverage with `-test.gocoverdir`, never `-coverprofile` (parallel test processes must not share one profile): `mkdir -p "$COVDIR/data"`, run `go test -cover ./... -args -test.gocoverdir="$COVDIR/data"`, convert with `go tool covdata textfmt -i="$COVDIR/data" -o="$COVDIR/coverage.out"`, then parse the total with `go tool cover -func="$COVDIR/coverage.out" | grep -- '^total:'`. Fail with an error on stderr when coverage is below threshold. Always follow the full tempdir convention, using `$(PROJECTORG)` and `$(PROJECTNAME)` at Make-time. In a CI `container:` job, write `COVDIR` to `$GITHUB_ENV` so later steps can read it.
+**Go:** collect coverage with `-test.gocoverdir`, never `-coverprofile` (parallel test processes must not share one profile): `mkdir -p "$COVDIR/data"`, run `go test -cover ./... -args -test.gocoverdir="$COVDIR/data"`, convert with `go tool covdata textfmt -i="$COVDIR/data" -o="$COVDIR/coverage.out"`, then parse the total with `go tool cover -func="$COVDIR/coverage.out" | grep -- '^total:'`. Fail with an error on stderr when coverage is below threshold. Always follow the full tempdir convention, using `$(PROJECT_ORG)` and `$(PROJECT_NAME)` at Make-time. In a CI `container:` job, write `COVDIR` to `$GITHUB_ENV` so later steps can read it.
 **Rust:** use `cargo tarpaulin` or `cargo llvm-cov`; fail if below threshold.
 
 ## Security Requirements
