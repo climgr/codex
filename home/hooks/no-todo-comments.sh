@@ -33,7 +33,7 @@ NO_TODO_COMMENTS_INPUT="$(cat)"
 
 NO_TODO_COMMENTS_INPUT_TMPFILE="$(mktemp)"
 trap 'rm -f "$NO_TODO_COMMENTS_INPUT_TMPFILE"' EXIT
-printf '%s' "$NO_TODO_COMMENTS_INPUT" > "$NO_TODO_COMMENTS_INPUT_TMPFILE"
+printf '%s' "$NO_TODO_COMMENTS_INPUT" >"$NO_TODO_COMMENTS_INPUT_TMPFILE"
 
 python3 - "$NO_TODO_COMMENTS_INPUT_TMPFILE" <<'PYEOF'
 import json
@@ -97,7 +97,7 @@ if os.path.basename(file_path) in EXEMPT_BASENAMES:
     sys.exit(0)
 
 # Existing work markers in third-party web assets under src/server/static/vendor/ are not ours to remove.
-if re.search(r"(^|/)src/server/static/vendor/", file_path.replace(os.sep, "/")):
+if re.search(r"(^|/)(?:src/server/static|src)/vendor/", file_path.replace(os.sep, "/")):
     sys.exit(0)
 
 # Comment syntax is per-language, so the leader set is chosen by extension.

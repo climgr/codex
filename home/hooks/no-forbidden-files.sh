@@ -493,8 +493,8 @@ FORBIDDEN_PATH_PATTERNS = [
     (r"generated (with|by) (" + "|".join(_ai_tools) + r"|openai|anthropic)", "AI attribution phrase in path"),
     (r"/\.aws/credentials", "AWS credential file"),
     (r"/\.ssh/id_(?!.*\.pub$)", "SSH private key"),
-    # `src/server/static/vendor/{name}/` is allowed for third-party web assets.
-    (r"^(?!.*(?:^|/)src/server/static/vendor/)(?:.*/)?vendor/", "vendor/ directory is forbidden — use language module system (third-party web assets live in src/server/static/vendor/)"),
+    # `src/server/static/vendor/{name}/` is allowed for web assets; `src/vendor/` for patched crates.
+    (r"^(?!.*(?:^|/)(?:src/server/static|src)/vendor/)(?:.*/)?vendor/", "vendor/ directory is forbidden — use language module system (third-party web assets live in src/server/static/vendor/, vendored crates in src/vendor/)"),
     (r"(^|/)node_modules/", "node_modules/ is forbidden — never committed"),
     (r"(^|/)\.codex/(backups|cache|file-history|projects)/", ".codex/ runtime directory — gitignored, never committed"),
     (r"(^|/)\.codex/history\.jsonl$", ".codex/ runtime file — gitignored, never committed"),

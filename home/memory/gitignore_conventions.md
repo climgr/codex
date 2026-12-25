@@ -122,6 +122,12 @@ releases/
 # Legacy CI scratch directory; never create or commit
 .ci-tmp/
 
+# IDE and editor files
+.idea/
+.vscode/
+*.swp
+*.swo
+
 # Runtime volume data — NEVER commit (see compose rules below)
 volumes/
 docker/volumes/

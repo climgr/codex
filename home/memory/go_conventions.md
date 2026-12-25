@@ -50,14 +50,19 @@ COMMIT_ID     := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo "N/A")
 OFFICIAL_SITE := $(shell [ -f site.txt ] && head -n 1 site.txt || echo "$${OFFICIAL_SITE:-}")
 PLATFORMS     ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 freebsd/amd64 freebsd/arm64
 
-LDFLAGS := \
+LDFLAGS := -s -w \
 	-X 'main.Version=$(VERSION)' \
 	-X 'main.CommitID=$(COMMIT_ID)' \
 	-X 'main.BuildEpoch=$(BUILD_EPOCH)' \
 	-X 'main.OfficialSite=$(OFFICIAL_SITE)'
-RELEASE_LDFLAGS := -s -w $(LDFLAGS)
+DEBUG_LDFLAGS := \
+	-X 'main.Version=$(VERSION)' \
+	-X 'main.CommitID=$(COMMIT_ID)' \
+	-X 'main.BuildEpoch=$(BUILD_EPOCH)' \
+	-X 'main.OfficialSite=$(OFFICIAL_SITE)'
+DEBUG_GCFLAGS := all=-N -l
 
-REGISTRY  ?= ghcr.io/$(PROJECT_ORG)/$(PROJECT_NAME)
+REGISTRY  ?= ghcr.io/$(shell printf '%s' '$(PROJECT_ORG)/$(INTERNAL_NAME)' | tr '[:upper:]' '[:lower:]')
 
 # Everything generated lives outside the checkout under one stable project temp root
 TMP_ROOT        ?= $(if $(TMPDIR),$(TMPDIR),$(HOME)/.local/tmp)
@@ -194,7 +199,11 @@ Every target that uses `GO_DOCKER` must create the cache dirs as its first step:
 ```makefile
 build:
 	@mkdir -p $(BINDIR) $(GO_CACHE) $(GO_BUILD)
-	$(GO_DOCKER) go build -buildvcs=false -trimpath -ldflags "$(LDFLAGS)" -o $(BINDIR)/$(PROJECT_NAME) ./src
+	$(GO_DOCKER) go build -buildvcs=false -gcflags "$(DEBUG_GCFLAGS)" -ldflags "$(DEBUG_LDFLAGS)" -o $(BINDIR)/$(PROJECT_NAME) ./src
+
+release:
+	@mkdir -p $(RELDIR) $(GO_CACHE) $(GO_BUILD)
+	$(GO_DOCKER) sh -c '$(TRIM_GO_BUILD); go build -buildvcs=false -trimpath -ldflags "$(LDFLAGS)" -o $(RELDIR)/$(PROJECT_NAME) ./src'
 
 test:
 	@mkdir -p $(GO_CACHE) $(GO_BUILD)
@@ -241,7 +250,7 @@ Never use `VCS_REF` as an alias — `CommitID` is the canonical name.
 
 ## Registry
 
-Always `ghcr.io/{PROJECT_ORG}/{PROJECT_NAME}` — a release is tagged `:{VERSION}`, `:latest`, `:YYMM` and `:{commit_id}`; a push to `main` gets `:{commit_id}` only, a `*-beta` tag adds `:beta`, and `:devel` comes from the separate `build-devel` job in `docker.yml` (built from `Dockerfile.dev`).
+Always `ghcr.io/{project_org}/{internal_name}`, lowercased — a release is tagged `:{VERSION}`, `:latest`, `:YYMM` and `:{commit_id}`; a push to `main` gets `:{commit_id}` only, a `*-beta` tag adds `:beta`, and `:devel` comes from the separate `build-devel` job in `docker.yml` (built from `Dockerfile.dev`).
 
 Docker target uses `docker buildx build --load` for the host platform only — no `--push`, no multi-arch; pushing and multi-arch publishing are CI/CD's responsibility, not the Makefile's. `PLATFORMS` (space-separated, all 8 OS/arch pairs: linux, darwin, windows, freebsd x amd64, arm64) drives the binary `build` target, not `docker`.
 
@@ -254,6 +263,19 @@ go 1.22
 ```
 
 Update when a feature from a newer version is adopted.
+
+## Forbidden Libraries
+
+| Never use | Use instead |
+|-----------|-------------|
+| `github.com/mattn/go-sqlite3` (CGO) | `modernc.org/sqlite` |
+| `github.com/tursodatabase/go-libsql` (CGO) | `github.com/tursodatabase/libsql-client-go` |
+| `github.com/lib/pq` | `github.com/jackc/pgx/v5` |
+| `github.com/ooni/go-libtor` (CGO) | `github.com/cretz/bine` + external Tor |
+| `github.com/dgrijalva/jwt-go` | `github.com/golang-jwt/jwt/v5` |
+| `github.com/gorilla/mux` (archived) | `github.com/go-chi/chi/v5` |
+| `github.com/go-redis/redis` | `github.com/redis/go-redis/v9` |
+| any CGO library | a pure Go alternative |
 
 ## Dependency Version Policy
 

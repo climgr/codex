@@ -23,7 +23,7 @@ All relative file references (`AI.md`, `./src`, `./`) resolve from `$PWD`. Absol
 | File | Role | Mutable during work? |
 |------|------|----------------------|
 | **AI.md** | THE HOW — implementation spec, readonly copy of the type template (go/ or rust/). Never modified after initial copy. Placeholders resolve from IDEA.md at runtime. When the template is updated in climgr, re-copy this file — no merge needed because it was never touched. | No |
-| **SPEC.md** | Project-specific rule overrides — the only place where project rules may contradict the template or global conventions. Created at project setup (may be empty); content added only when a rule must actively differ. SPEC.md wins over AI.md which wins over global AGENTS.md. | Yes — only when adding or changing rule overrides |
+| **SPEC.md** | Project-specific rule overrides — the only place where project rules may contradict the template or global conventions. Optional; create only when a project rule must differ or an IDEA.md feature needs a technical contract that AI.md does not define. SPEC.md wins over AI.md which wins over global AGENTS.md. | Yes — only when adding or changing rule overrides |
 | **IDEA.md** | THE WHAT — project intent, goal, and constraints only. Never the HOW. Three required sections (see below). Its non-goals only scope optional capabilities; they never relax AI.md baseline rules. | Yes |
 | **TODO.AI.md** | AI-owned task list. Required when working on more than 2 items. Completed items are REMOVED in the commit that completes them (not marked done and left); rules: `gitcommit_conventions.md` § TODO.AI.md Completion. | Yes |
 | **TODO.md** | Human-owned task list; AI **must** mark done when completed (leaving unmarked is misleading), never delete/empty entries | Limited |
@@ -64,7 +64,7 @@ SPEC.md > AI.md > any global configuration. When files conflict, fix the lower-p
 
 All AI tool configs follow the same split: **team config is committed; personal overrides, history, and cache are gitignored.** Codex uses `config.toml` and `.codex/config.toml`; Claude Code uses `.claude/settings.json` and `.claude/settings.local.json`. The same rule applies to every other tool. The full per-tool table — what to commit and what to ignore — is in `~/.codex/memory/gitignore_conventions.md`.
 
-**New project detection:** if AI.md or IDEA.md is missing → new project. Plan first: create IDEA.md, copy the type template as AI.md, create an empty SPEC.md, create the CLAUDE.md loader plus its AGENTS.md copy, write PLAN.AI.md and TODO.AI.md before touching code.
+**New project detection:** if AI.md or IDEA.md is missing → new project. Plan first: create IDEA.md, copy the type template as AI.md, create the CLAUDE.md loader plus its AGENTS.md copy, write PLAN.AI.md and TODO.AI.md before touching code.
 
 **Partial IDEA.md:** if IDEA.md exists but is missing one or more of the three required sections, do not proceed with work — add the missing sections first. Ask the user for the missing information rather than guessing. A partial IDEA.md is treated as absent for the section(s) it is missing.
 
@@ -109,6 +109,8 @@ Placeholders in AI.md (e.g., `{project_name}`, `{PROJECT_ORG}`) are **reference 
 | `{internal_name}` / `{INTERNAL_NAME}` | **Stable** at first-time setup | Yes — config/data/cache dirs, systemd units |
 | `{internal_org}` / `{INTERNAL_ORG}` | **Stable** at first-time setup | Yes — Bundle IDs, package IDs |
 | `{maintainer_name}` / `{maintainer_email}` | Optional, from IDEA.md `## Project variables` | No — `{maintainer_name}` defaults to `{project_org}`; `{maintainer_email}` unset means every use omits the email part, nothing is invented |
+| `{maintainer_label}` | Derived: `{maintainer_name} <{maintainer_email}>`, or the name alone | No |
+| `{distribution_license}` | From IDEA.md; unset = `GPL-3.0-or-later` | No |
 | `{plist_name}` | Derived, not stored: `io.github.{internal_org}.{internal_name}` | Yes |
 
 **internal_name and internal_org are set once (initial value = project_name/project_org) and stay stable across ordinary renames. They reset only on an explicit user-directed org/repo rename (update IDEA.md, grep every consumer, migrate on-disk paths and units) or at a fork's first setup (reset to the fork's own `{project_name}`/`{project_org}`); a reset of a shipped project must migrate on-disk identifiers.**
@@ -117,7 +119,7 @@ Placeholders in AI.md (e.g., `{project_name}`, `{PROJECT_ORG}`) are **reference 
 
 - There are Go, Rust, and Android project templates. When starting a new project, copy the appropriate template as `AI.md`
 - The copied `AI.md` is immediately read-only; project-specific values go in `IDEA.md`
-- Also create an empty `SPEC.md` at project setup — it stays empty until a rule must contradict the template or global
+- `SPEC.md` is not created at setup — only when a rule must differ or an IDEA.md feature needs a technical contract
 - Template updates: re-copy the template over `AI.md` directly (no merge needed — `AI.md` was never modified)
 
 ## First-time setup flow
@@ -186,6 +188,7 @@ Wrong order:   1, 2, 3, a, b, c   (2 runs before its prerequisites)
 - Every 3–5 changes: verify the work against spec by reading only the sections that cover those changes
 - Before task completion: check compliance against the relevant spec sections
 - When uncertain about a spec requirement: read that specific section — never guess, never rely on memory of a prior session
+- Spec files can change mid-session: note size and mtime (`stat -c '%s %Y'`) when reading AI.md, IDEA.md or SPEC.md; before each new request or TODO item, after any pull/merge/stash pop or compaction, and before a commit message, compare and run `git status --porcelain -- AI.md IDEA.md SPEC.md`; re-read only the changed sections
 
 **Codex hook enforcement:** this repository's hook configuration and `home/AGENTS.md` define the active read-drift and spec-read gates. Their triggers, marker lifetime, and bypass mechanisms are Codex-specific; do not copy Claude Code hook names or bypass prefixes. Follow the installed Codex instructions and hooks.
 

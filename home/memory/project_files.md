@@ -20,7 +20,27 @@ The only exception: report-only files created by AI itself during the current se
 ## File Naming Rules
 
 - Documentation is **always** `README.md` in the project root — no other casing or name. Other project-level Markdown files in the root and `.github/` use `UPPERCASE.md`; documentation pages under `docs/` and custom Markdown files under `.codex/` use lowercase kebab-case (`docs/index.md`, `docs/brand-assets.md`), while canonical Codex filenames such as `AGENTS.md` keep their required names.
-- License is **always** `LICENSE.md` — project license first, third-party attributions at the bottom
+- License is **always** `LICENSE.md` — source license, binary license, then attributions (see Licensing Policy)
+
+## Licensing Policy
+
+The one definition for this user's projects; a project spec's own "Licensing Policy" wins.
+
+| Part of `LICENSE.md` | Covers | License |
+|----------------------|--------|---------|
+| `# 1. Source Code` | The repository's own files | MIT (standalone script projects: WTFPL) |
+| `# 2. Built Binaries` | Every binary (APK/AAB included) and every image, package and installer holding one | GPL-3.0-or-later; AGPL-3.0-or-later with an AGPL dependency |
+| `# 3. Attributions` | Third-party code, data, fonts, icons | Each its own |
+
+- `# 2` holds the GPL-3.0 text and names the release tag as the source; the source of every released binary is public at that tag; an AGPL build links its source in the running application
+- A project with no built binaries (scripts, specs) has no `# 2` part
+- `distribution_license` (IDEA.md project variable) is the binary's license, unset = `GPL-3.0-or-later`; image labels, package metadata and release notes name it; source manifests and file headers keep `MIT`
+- **Dependencies allowed, with attribution:** MIT, BSD-2/3-Clause, Apache-2.0 (also `WITH LLVM-exception`), ISC, MPL-2.0, Zlib, BSL-1.0, Unicode-DFS-2016, Unicode-3.0, CC0-1.0, Unlicense, LGPL-2.1/3.0, GPL-2.0-or-later, GPL-3.0 (LGPL/GPL also need the license text and a source link)
+- **Only when IDEA.md names it:** AGPL-3.0
+- **Denied:** GPL-2.0-only, AGPL-1.0, SSPL-1.0, BUSL, Commons-Clause, Elastic-2.0, Confluent-Community, OpenSSL (old text), BSD-4-Clause, unknown or unclassified; a proprietary SDK cannot be part of a GPL APK
+- A dual license is accepted when one alternative is allowed
+- Reviewed exceptions: Go `.github/license-exceptions.txt` (and `license-overrides.txt` for unclassifiable modules); Rust `deny.toml`. The `licenses.yml` workflow is recommended, not required
+- README badge: `license-MIT%20source%20%7C%20GPL--3.0%20binaries`; README License section: `Source: MIT. Binaries: GPL-3.0-or-later. See [LICENSE.md](LICENSE.md)`
 
 ## Forbidden Files
 
@@ -86,7 +106,7 @@ Writing any of these requires explicit user confirmation first, regardless of di
 | `tmp/`, `temp/` in root | Use `$PROJECT_TMP_DIR/runs/{run-id}/` under `${TMPDIR:-$HOME/.local/tmp}/{project_org}/{internal_name}/` |
 | `test-data/` in root | Test data goes to temp directories |
 | `build/`, `dist/`, `out/` | Use `$PROJECT_TMP_DIR/{language}/build/` or the language output path; never create generated output in the checkout (Go/Rust: `$PROJECT_TMP_DIR/{go,rust}/bin` and `release`) |
-| `vendor/` (language dependencies) | Use language module system (Go modules, Cargo.lock). Not forbidden: `src/server/static/vendor/{name}/` and `src/server/static/vendor/VENDOR.md` for third-party web assets; the file hooks allow them and skip the comment and task-marker style guards there |
+| `vendor/` (language dependencies) | Use language module system (Go modules, Cargo.lock). Not forbidden: `src/vendor/` for vendored or patched crates, or `src/server/static/vendor/{name}/` and `src/server/static/vendor/VENDOR.md` for third-party web assets; file hooks allow both paths and skip comment and task-marker style guards there |
 | `node_modules/` | Never committed |
 | `lib/`, `libs/` at repo root | Use proper language package structure; `lib/` nested under `src/` or similar is acceptable |
 | `utils/`, `common/` | Use specific, descriptive package names |
@@ -129,7 +149,7 @@ This table covers files Codex actively manages and files with non-obvious placem
 | `AGENTS.override.md` | AI tool | | Personal local instructions that override shared project guidance — gitignored |
 | `README.md` | Docs | ✓ | Public documentation |
 | `LICENSE.md` | Docs | ✓ | Project license + third-party attributions — not required under `~/Projects/local/system/**` (see `local_system_zone.md`) |
-| `CHANGELOG.md` | Docs | | Release history — allowed at any path (root, `.github/`, etc.) |
+| `CHANGELOG.md` | Docs | | Only in a project that already keeps one; never created in a Go or Rust template project |
 | `Makefile` | Build | ✓ | Build entrypoint |
 | `release.txt` | Version | | Canonical version string |
 | `version.txt` | Version | | Alias for `release.txt` — some projects use this name |
@@ -147,6 +167,7 @@ This table covers files Codex actively manages and files with non-obvious placem
 | `.aider.conf.yml` | AI tool | | Aider config — committed |
 | `.aiderignore` | AI tool | | Aider ignore rules — committed |
 | `.cursorrules` | AI tool | | Cursor rules — committed |
+| `.golangci.yml` | Tool config | | golangci-lint configuration, only when the project tunes default linters |
 | `.editorconfig` | Tool config | | Editor formatting rules — settings must match the project's existing style |
 | `.dockerignore` | Tool config | ✓ | Docker ignore rules |
 | `Jenkinsfile` | CI/CD | ✓ | Jenkins pipeline — required on every project |
@@ -227,7 +248,8 @@ This table covers files Codex actively manages and files with non-obvious placem
 
 ## 📄 License
 
-{license name} — see [LICENSE.md](LICENSE.md)
+Source: MIT. Binaries: GPL-3.0-or-later. See [LICENSE.md](LICENSE.md)
+(scripts: WTFPL — see [LICENSE.md](LICENSE.md))
 ```
 
 **Section rules:**

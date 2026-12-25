@@ -121,7 +121,9 @@ FROM casjaysdev/go:latest AS builder
 ARG TARGETARCH
 ARG VERSION=devel
 ARG BUILD_DATE
-ARG VCS_REF
+ARG BUILD_EPOCH
+ARG COMMIT_ID
+ARG OFFICIAL_SITE
 
 WORKDIR /build
 
@@ -130,11 +132,12 @@ RUN go mod download
 
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build \
-    -ldflags "-s -w -X 'main.Version=${VERSION}' -X 'main.CommitID=${VCS_REF}' -X 'main.BuildDate=${BUILD_DATE}'" \
+    -ldflags "-s -w -X 'main.Version=${VERSION}' -X 'main.CommitID=${COMMIT_ID}' -X 'main.BuildEpoch=${BUILD_EPOCH}' -X 'main.OfficialSite=${OFFICIAL_SITE}'" \
     -o /app ./src
 ```
 
 - Always pass `TARGETARCH` for multi-arch builds
+- `BuildDate` is derived from `BuildEpoch` in `init()`, never an ldflag; `COMMIT_ID` is the only name for the commit hash (never `VCS_REF`)
 - `CGO_ENABLED=0` always (no exceptions — see NEVER rules)
 - Rolling `casjaysdev/go:latest` tag (never pinned for dev tooling)
 
@@ -145,8 +148,9 @@ FROM alpine:latest
 
 ARG VERSION=devel
 ARG BUILD_DATE
-ARG VCS_REF
-ARG LICENSE=MIT
+ARG BUILD_EPOCH
+ARG COMMIT_ID
+ARG LICENSE=GPL-3.0-or-later
 ```
 
 **No `LABEL` blocks in the Dockerfile.** Metadata is applied as OCI annotations at build time — see [OCI Annotations](#oci-annotations) below. `LABEL` applies only to the individual per-platform image layer; multiarch manifest indexes do not inherit labels, so they appear missing on multiarch pulls. Annotations are the correct mechanism for multiarch image metadata.
@@ -159,9 +163,9 @@ All image metadata uses OCI annotations applied via `--annotation` flags on `doc
 
 Split into static (names, URLs) and dynamic (version, date, revision) — pass both sets to every `docker buildx build` invocation:
 
-**Static annotations** (substituted from build-time variables — never hardcoded; `maintainer` is `{maintainer_name}` (default `{project_org}`) and omits the ` <{maintainer_email}>` part when no email is set):
+**Static annotations** (substituted from build-time variables — never hardcoded; `{maintainer_label}` is `{maintainer_name} <{maintainer_email}>`, or the name alone when no email is set (name defaults to `{project_org}`); `LICENSE` is `distribution_license`, the binary license):
 ```
---annotation "maintainer={maintainer_name} <{maintainer_email}>"
+--annotation "maintainer={maintainer_label}"
 --annotation "org.opencontainers.image.vendor={project_org}"
 --annotation "org.opencontainers.image.authors={project_org}"
 --annotation "org.opencontainers.image.title={project_name}"
@@ -180,7 +184,7 @@ Split into static (names, URLs) and dynamic (version, date, revision) — pass b
 --annotation "org.opencontainers.image.created=${BUILD_DATE}"
 --annotation "org.opencontainers.image.version=${VERSION}"
 --annotation "org.opencontainers.image.schema-version=${VERSION}"
---annotation "org.opencontainers.image.revision=${VCS_REF}"
+--annotation "org.opencontainers.image.revision=${COMMIT_ID}"
 ```
 
 ### In GitHub Actions — use `docker/metadata-action` annotations output
@@ -191,7 +195,7 @@ Split into static (names, URLs) and dynamic (version, date, revision) — pass b
   with:
     images: ghcr.io/${{ github.repository_owner }}/${{ github.event.repository.name }}
     annotations: |
-      maintainer={maintainer_name} <{maintainer_email}>
+      maintainer={maintainer_label}
       org.opencontainers.image.vendor=${{ github.repository_owner }}
       org.opencontainers.image.authors=${{ github.repository_owner }}
       org.opencontainers.image.title=${{ github.event.repository.name }}
@@ -787,6 +791,8 @@ The stack must work at level 4 alone — all inline defaults must be sane enough
 
 ### `default.env` and `app.env` pattern
 
+**Scope: deployment stacks only (composemgr-style repos).** A go/rust template project never creates a real `.env` file and no code, compose file or script of it reads one: values are inline in the compose file as `${VAR:-default}`, and a committed `.env.example`/`.env.sample` is documentation nothing loads.
+
 Every deployable compose stack ships two sample env files:
 
 | File | Format | Purpose |
@@ -865,11 +871,17 @@ Same header format as `.gitignore`. Excludes everything that should not enter th
 .gitignore
 .gitattributes
 
+# CI/CD files (not needed in the container)
+.github/
+.gitea/
+.forgejo/
+.gitlab-ci.yml
+Jenkinsfile
+
 # local and secret config
 .env
 app.env
 default.env
-.claude/
 
 # build artifacts
 binaries/
@@ -882,13 +894,31 @@ releases/
 volumes/
 docker/volumes/
 
-# OS files
+# tests (not needed in the production image)
+tests/
+
+# documentation; builds and embedded tests read the root README, so keep it
+docs/
+*.md
+!README.md
+
+# build happens inside Docker
+Makefile
+
+# IDE and OS files
+.idea/
+.vscode/
+*.swp
+*.swo
 .DS_Store
 Thumbs.db
 
-# docs and meta (not needed in image)
-*.md
-LICENSE*
+# AI config directories
+.claude/
+.cursor/
+.aider/
+.ai/
+.windsurf/
 ```
 
 ### Go project additions

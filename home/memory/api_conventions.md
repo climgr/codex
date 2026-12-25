@@ -116,11 +116,11 @@ Never log raw credentials, full email, or PII in error details — see `sensitiv
 
 Every request must carry a unique `X-Request-ID` header for correlation across logs, admin panels, and error reports:
 
-- If the client sends `X-Request-ID`: validate format (UUID or printable ASCII ≤ 128 chars), use it
-- If absent: generate a UUID v4 server-side
+- Take the incoming `X-Request-ID` (then `X-Correlation-ID`, then `X-Trace-ID`) only if it is a valid UUID
+- Otherwise generate a UUID v4 server-side
 - Echo back in every response: `X-Request-ID: {id}`
 - Include `request_id` in every structured log line for this request
-- Include `request_id` in error response bodies so users can reference it in bug reports
+- Response header only: the JSON error body has no request-ID field
 
 ---
 
@@ -143,31 +143,35 @@ The negotiation priority for API routes: `.txt` extension → `Accept: applicati
 
 ## Middleware Ordering
 
-Apply middleware in this order (innermost = earliest to run):
+Execution order, outermost first (the first listed runs first):
 
 ```
-// 4 — mark trusted IPs (bypasses blocklist/rate/geoip, not auth)
-AllowlistMiddleware
-// 5 — reject known-bad IPs/domains
-BlocklistMiddleware
-// 6 — rate limit by IP and endpoint
-RateLimitMiddleware
-// 7 — country block/allow (signal, not sole gate)
-GeoIPMiddleware
-// 8+ — authentication
-AuthMiddleware
-// 9+ — authorization / RBAC
-AuthorizationMiddleware
-// inject/echo X-Request-ID (runs before auth)
+// 1 — attach X-Request-ID (every response and log line carries it)
 RequestIDMiddleware
-// access log (runs after request ID is set)
+// 2 — access log (outside every later layer, so rejected requests are logged)
 LoggingMiddleware
+// 3 — normalize URLs (trailing slash, etc.)
+URLNormalizeMiddleware
+// 4 — validate paths, block traversal
+PathSecurityMiddleware
+// 5 — security headers
+SecurityHeadersMiddleware
+// 6 — mark trusted IPs (bypasses blocklist/rate/geoip, not auth)
+AllowlistMiddleware
+// 7 — reject known-bad IPs/domains
+BlocklistMiddleware
+// 8 — rate limit by IP and endpoint
+RateLimitMiddleware
+// 9 — country block/allow (signal, not sole gate)
+GeoIPMiddleware
+// 10 — authentication, then authorization / RBAC
+AuthMiddleware
 ```
 
 Notes:
 - Allowlisted IPs bypass blocklist, rate limiting, and GeoIP — they do NOT bypass auth/authz
 - GeoIP is a signal layer — never the last line of defense
-- RequestID middleware runs early so every log line has an ID
+- A project spec with its own middleware chain wins; follow it
 
 ---
 

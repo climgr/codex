@@ -33,7 +33,7 @@ COMMENT_PLACEMENT_GUARD_INPUT="$(cat)"
 
 COMMENT_PLACEMENT_GUARD_INPUT_TMPFILE="$(mktemp)"
 trap 'rm -f "$COMMENT_PLACEMENT_GUARD_INPUT_TMPFILE"' EXIT
-printf '%s' "$COMMENT_PLACEMENT_GUARD_INPUT" > "$COMMENT_PLACEMENT_GUARD_INPUT_TMPFILE"
+printf '%s' "$COMMENT_PLACEMENT_GUARD_INPUT" >"$COMMENT_PLACEMENT_GUARD_INPUT_TMPFILE"
 
 python3 - "$COMMENT_PLACEMENT_GUARD_INPUT_TMPFILE" <<'PYEOF'
 import json
@@ -97,7 +97,7 @@ if basename == "COMMIT_MESS":
     sys.exit(0)
 
 # Third-party web assets under src/server/static/vendor/ are not edited to fit our comment style.
-if re.search(r"(^|/)src/server/static/vendor/", file_path.replace(os.sep, "/")):
+if re.search(r"(^|/)(?:src/server/static|src)/vendor/", file_path.replace(os.sep, "/")):
     sys.exit(0)
 
 _, ext = os.path.splitext(basename)
