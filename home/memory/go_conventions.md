@@ -50,11 +50,12 @@ COMMIT_ID     := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo "N/A")
 OFFICIAL_SITE := $(shell [ -f site.txt ] && head -n 1 site.txt || echo "$${OFFICIAL_SITE:-}")
 PLATFORMS     ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 freebsd/amd64 freebsd/arm64
 
-LDFLAGS := -s -w \
+LDFLAGS := \
 	-X 'main.Version=$(VERSION)' \
 	-X 'main.CommitID=$(COMMIT_ID)' \
 	-X 'main.BuildEpoch=$(BUILD_EPOCH)' \
 	-X 'main.OfficialSite=$(OFFICIAL_SITE)'
+RELEASE_LDFLAGS := -s -w $(LDFLAGS)
 
 REGISTRY  ?= ghcr.io/$(PROJECT_ORG)/$(PROJECT_NAME)
 
@@ -143,7 +144,7 @@ Pre-installed tools:
 - `benchstat` — statistically sound benchmark comparison
 - `gops` — live Go process diagnostics
 
-**Default entrypoint behavior** (only relevant to a bare `docker run casjaysdev/go:latest` with no command — templates never rely on this, they always invoke explicit `go`/tool commands via `GO_DOCKER`): with no arguments the container runs `go mod tidy → gofmt -w . → go vet ./... → govulncheck ./... → go test ./... → go build ./...` against `/app`. `GO_MODE=prod` (or `production`) strips release binaries (`-trimpath -ldflags=-s -w`) in that default workflow; templates apply the same stripping explicitly via `LDFLAGS` (see "Build Info Variables" below) so `GO_MODE` is not needed for Makefile-driven builds.
+**Default entrypoint behavior** (only relevant to a bare `docker run casjaysdev/go:latest` with no command — templates never rely on this, they always invoke explicit `go`/tool commands via `GO_DOCKER`): with no arguments the container runs `go mod tidy → gofmt -w . → go vet ./... → govulncheck ./... → go test ./... → go build ./...` against `/app`. `GO_MODE=prod` (or `production`) strips release binaries (`-trimpath -ldflags=-s -w`) in that default workflow; templates apply the same stripping explicitly via `RELEASE_LDFLAGS` (see "Build Info Variables" below) so `GO_MODE` is not needed for Makefile-driven builds.
 
 ## Docker Build Pattern
 
