@@ -312,7 +312,7 @@ def has_shell_scripts(root):
 # Language Constraints section). dotnet's *.csproj/*.sln are not fixed
 # filenames, so they use the has_dotnet_manifest() glob check instead.
 MANIFESTS = (
-    "go.mod", "Cargo.toml", "package.json", "pyproject.toml",
+    "go.mod", "Cargo.toml", "package.blood", "workspace.blood", "package.json", "pyproject.toml",
     "build.gradle", "build.gradle.kts", "pom.xml",
     "Gemfile", "composer.json", "Package.swift", "pubspec.yaml",
     "CMakeLists.txt", "mix.exs",

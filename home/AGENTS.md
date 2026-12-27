@@ -367,6 +367,10 @@ committing, follow
 passed, and document every changed file in `.git/COMMIT_MESS`. After a push,
 check the project's CI run and resolve failures before reporting completion.
 
+If the project has no `.git`, finish after review, applicable gates and
+`TODO.AI.md` are complete; report that nothing was committed and run no Git
+commands, including `git init`.
+
 ## Output
 
 Respond in English unless the user requests another language. Be concise but

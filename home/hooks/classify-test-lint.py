@@ -180,6 +180,29 @@ def container_subcommand(rest):
     return []
 
 
+def make_test_includes_lint(rest):
+    """Return whether this Makefile test target has a known lint gate."""
+    project = os.getcwd()
+    args = list(rest)
+    index = 0
+    while index < len(args):
+        token = args[index]
+        if token == "-C" and index + 1 < len(args):
+            project = os.path.abspath(os.path.join(project, args[index + 1]))
+            index += 2
+        elif token.startswith("-C") and len(token) > 2:
+            project = os.path.abspath(os.path.join(project, token[2:]))
+            index += 1
+        elif token.startswith("-") or "=" in token:
+            index += 1
+        else:
+            break
+    return any(
+        os.path.isfile(os.path.join(project, manifest))
+        for manifest in ("go.mod", "Cargo.toml", "package.blood", "workspace.blood")
+    )
+
+
 def unwrap(argv):
     args = list(argv)
     while args:
@@ -601,6 +624,8 @@ def classify(argv):
                     targets.discard(rest[index + 1])
         if targets & {"test", "tests", "check", "check-all", "validate", "verify"}:
             result.add("test")
+        if "test" in targets and cmd in {"make", "gmake"} and make_test_includes_lint(rest):
+            result.add("lint")
         if targets & {"lint", "lint-all", "check", "check-all", "format-check"}:
             result.add("lint")
         if targets & {"build", "build-all", "package"}:

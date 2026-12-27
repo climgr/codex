@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -12,12 +13,13 @@ TOOLCHAIN_HOOK = PROJECT_DIR / "home/hooks/block-host-toolchain.sh"
 TEST_LINT_MARK_HOOK = PROJECT_DIR / "home/hooks/test-lint-mark.sh"
 
 
-def classify(*command):
+def classify(*command, cwd=PROJECT_DIR):
     result = subprocess.run(
         [sys.executable, str(CLASSIFIER), *command],
         check=True,
         capture_output=True,
         text=True,
+        cwd=cwd,
     )
     return set(result.stdout.split())
 
@@ -36,6 +38,33 @@ class MarkdownLintToolTests(unittest.TestCase):
         for command, expected in commands:
             with self.subTest(command=command):
                 self.assertEqual(classify(*command), expected)
+
+    def test_make_test_is_both_only_for_go_rust_and_blood_templates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertEqual(classify("make", "test", cwd=root), {"test"})
+            for manifest in ("go.mod", "Cargo.toml", "package.blood", "workspace.blood"):
+                with self.subTest(manifest=manifest):
+                    (root / manifest).touch()
+                    self.assertEqual(classify("make", "test", cwd=root), {"test", "lint"})
+                    (root / manifest).unlink()
+
+    def test_blood_commands_are_classified(self):
+        commands = (
+            (("blood", "test"), {"test"}),
+            (("blood", "lint"), {"lint"}),
+            (("blood", "check"), {"test", "lint"}),
+        )
+        for command, expected in commands:
+            with self.subTest(command=command):
+                self.assertEqual(classify(*command), expected)
+
+    def test_configuration_files_parse(self):
+        for path in (PROJECT_DIR / "home/config.toml", *sorted((PROJECT_DIR / "home/agents").glob("*.toml"))):
+            with self.subTest(path=path), path.open("rb") as stream:
+                self.assertIsInstance(tomllib.load(stream), dict)
+        with (PROJECT_DIR / "home/hooks.json").open(encoding="utf-8") as stream:
+            self.assertIsInstance(json.load(stream), dict)
 
     def test_wrapped_gate_commands_are_classified(self):
         commands = (
@@ -150,6 +179,36 @@ class MarkdownLintToolTests(unittest.TestCase):
             )
             self.assertTrue(marker.is_file())
             self.assertEqual(marker.read_text().splitlines(), [str(PROJECT_DIR)])
+
+    def test_marker_records_both_for_language_template_make_test(self):
+        with tempfile.TemporaryDirectory() as project_root, tempfile.TemporaryDirectory() as marker_root:
+            project = Path(project_root)
+            (project / "package.blood").touch()
+            session_id = "blood-make-test-marker-regression"
+            payload = {
+                "session_id": session_id,
+                "cwd": str(project),
+                "tool_name": "Bash",
+                "tool_input": {
+                    "command": (
+                        f'bash "{PROJECT_DIR / "home/hooks/test-lint-run.sh"}" '
+                        "both -- make test"
+                    )
+                },
+                "tool_response": "CODEX_TEST_LINT_GATE_V1:PASS:both",
+            }
+            env = os.environ.copy()
+            env["TMPDIR"] = marker_root
+            subprocess.run(
+                ["bash", str(TEST_LINT_MARK_HOOK)],
+                input=json.dumps(payload),
+                check=True,
+                text=True,
+                env=env,
+            )
+            marker_dir = Path(marker_root) / "codex-hooks/test-lint-guard" / session_id
+            self.assertEqual((marker_dir / "test").read_text().splitlines(), [str(project)])
+            self.assertEqual((marker_dir / "lint").read_text().splitlines(), [str(project)])
 
     def test_marker_records_cargo_clippy_through_the_gate_runner(self):
         with tempfile.TemporaryDirectory() as marker_root:

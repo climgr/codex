@@ -22,8 +22,8 @@ All relative file references (`AI.md`, `./src`, `./`) resolve from `$PWD`. Absol
 
 | File | Role | Mutable during work? |
 |------|------|----------------------|
-| **AI.md** | THE HOW — implementation spec, readonly copy of the type template (go/ or rust/). Never modified after initial copy. Placeholders resolve from IDEA.md at runtime. When the template is updated in climgr, re-copy this file — no merge needed because it was never touched. | No |
-| **SPEC.md** | Project-specific rule overrides — the only place where project rules may contradict the template or global conventions. Optional; create only when a project rule must differ or an IDEA.md feature needs a technical contract that AI.md does not define. SPEC.md wins over AI.md which wins over global AGENTS.md. | Yes — only when adding or changing rule overrides |
+| **AI.md** | THE HOW — implementation spec, readonly copy of the type template (go/, rust/ or blood/). Never modified after initial copy. Placeholders resolve from IDEA.md at runtime. When the template is updated in claudemgr, re-copy this file — no merge needed because it was never touched. | No |
+| **SPEC.md** | Project-specific rule overrides — the only place where project rules may contradict the template or global conventions. Optional; create only when a project rule must differ or an IDEA.md feature needs a technical contract that AI.md does not define. An explicit SPEC.md override wins over AI.md within its stated scope; AI.md wins over global AGENTS.md. | Yes — only when adding or changing rule overrides |
 | **IDEA.md** | THE WHAT — project intent, goal, and constraints only. Never the HOW. Three required sections (see below). Its non-goals only scope optional capabilities; they never relax AI.md baseline rules. | Yes |
 | **TODO.AI.md** | AI-owned task list. Required when working on more than 2 items. Completed items are REMOVED in the commit that completes them (not marked done and left); rules: `gitcommit_conventions.md` § TODO.AI.md Completion. | Yes |
 | **TODO.md** | Human-owned task list; AI **must** mark done when completed (leaving unmarked is misleading), never delete/empty entries | Limited |

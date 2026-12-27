@@ -131,6 +131,8 @@ TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bcargo${TEST_LINT_MARK_CARGO_
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bnpm[[:space:]]+(run[[:space:]]+)?test\b"
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bmake${TEST_LINT_MARK_MAKE_OPTS}[[:space:]]+check\b"
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bpython3?[[:space:]]+-m[[:space:]]+unittest\b"
+# Blood has its own test/lint/check commands.
+TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\\bblood[[:space:]]+test\\b"
 # Must stay in sync with enforce-test-lint-gate.sh's TEST_CMD_RE.
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\bgradle[[:space:]]+test\b|\./gradlew[[:space:]]+test\b|\bmvn[[:space:]]+test\b"
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\brspec\b|\bbundle[[:space:]]+exec[[:space:]]+rspec\b|\brake[[:space:]]+test\b"
@@ -163,6 +165,7 @@ __test_lint_mark_matches '\b(bash|sh)[[:space:]]+-n\b' "$TEST_LINT_MARK_CMD" \
 # linters (project_type_conventions.md's Format matrix). Must stay in sync
 # with enforce-test-lint-gate.sh's LINT_CMD_RE.
 TEST_LINT_MARK_LINT_RE="\\bshellcheck\\b|\\bgolangci-lint[[:space:]]+run\\b"
+TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\\bblood[[:space:]]+(lint|check)\\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\\bgo${TEST_LINT_MARK_GO_OPTS}[[:space:]]+vet\\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\\bcargo${TEST_LINT_MARK_CARGO_OPTS}[[:space:]]+clippy\\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bnpm[[:space:]]+run[[:space:]]+lint\b|\bnpx[[:space:]]+eslint\b"
@@ -208,6 +211,17 @@ TEST_LINT_MARK_PROJECT=$(git -C "${TEST_LINT_MARK_CWD:-.}" rev-parse --show-topl
 # realpath'd key and the gate falsely reports the test/lint gate as unrun.
 TEST_LINT_MARK_PROJECT=$(realpath -- "$TEST_LINT_MARK_PROJECT" 2>/dev/null) || :
 
+# Go, Rust and Blood template Makefiles run lint checks inside `make test`.
+if [ "$TEST_LINT_MARK_IS_TEST" = "1" ] \
+  && printf '%s\n' "$TEST_LINT_MARK_CMD" | grep -qE -- "\\b(make|gmake)${TEST_LINT_MARK_MAKE_OPTS}[[:space:]]+test\\b"; then
+  for TEST_LINT_MARK_MANIFEST in go.mod Cargo.toml package.blood workspace.blood; do
+    if [ -f "$TEST_LINT_MARK_PROJECT/$TEST_LINT_MARK_MANIFEST" ]; then
+      TEST_LINT_MARK_IS_LINT=1
+      break
+    fi
+  done
+fi
+
 # `bash -n` only satisfies the test gate for script-collection projects
 # (home/AGENTS.md's Test gate line) — a project with a real test runner
 # (project_type_conventions.md's authoritative manifest set) must not have
@@ -216,7 +230,7 @@ TEST_LINT_MARK_PROJECT=$(realpath -- "$TEST_LINT_MARK_PROJECT" 2>/dev/null) || :
 if [ "$TEST_LINT_MARK_IS_BASHN" = "1" ] && [ "$TEST_LINT_MARK_IS_TEST" != "1" ]; then
   TEST_LINT_MARK_IS_SCRIPT_COLLECTION=1
   for TEST_LINT_MARK_MANIFEST in \
-    go.mod Cargo.toml package.json pyproject.toml \
+    go.mod Cargo.toml package.blood workspace.blood package.json pyproject.toml \
     build.gradle build.gradle.kts pom.xml \
     Gemfile composer.json Package.swift pubspec.yaml \
     CMakeLists.txt mix.exs; do

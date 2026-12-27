@@ -506,7 +506,7 @@ Processes killed by a signal exit with `128 + {signal}`:
 - **stderr** carries errors, usage errors, warnings, `SKIP:` reasons, and fatal startup failures; never send requested data there.
 - For machine-readable output such as `--output json`, stdout contains only the document so pipes such as `cmd | jq` do not read diagnostics.
 - Explicit `--help` and `--version` output goes to stdout and exits `0`; usage errors print the problem and a usage hint to stderr and exit `2`.
-- Emit color and emoji only when the stream is a terminal and `NO_COLOR` is unset; pipes and files receive plain text.
+- Emit color and emoji only when the stream is a terminal and `NO_COLOR` is empty or unset; pipes and files receive plain text.
 
 ## Path Checks
 
@@ -757,7 +757,7 @@ if [[ -n "${NO_COLOR}" ]]; then
 fi
 ```
 
-`--color no` sets the same state as `NO_COLOR` being present. Both must be checked; either disables color and emojis in output.
+`--color no` sets the same state as a non-empty `NO_COLOR`. Both must be checked; either disables color and emojis in output.
 
 All scripts and compiled binaries use `--color auto|yes|no`. `--no-color` is not a valid flag anywhere — `--color no` covers it and is unambiguous.
 
@@ -1007,7 +1007,7 @@ Non-TUI scripts (one-shot output, batch processing, log writers) must NOT enter 
 
 Use `printf` — never `echo -e` (not portable) or `echo -n` for escape sequences.
 
-Color and cursor sequences must be suppressed when `NO_COLOR` is set or `--color no` is passed — wrap them in a helper:
+Color and cursor sequences must be suppressed when `NO_COLOR` is non-empty or `--color no` is passed — wrap them in a helper:
 
 ```bash
 __ansi() {

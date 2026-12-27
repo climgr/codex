@@ -419,7 +419,7 @@ FORBIDDEN_ROOT_DIRNAMES = {
 }
 
 LANGUAGE_PROJECT_MANIFESTS = {
-    "go.mod", "Cargo.toml", "package.json", "pyproject.toml",
+    "go.mod", "Cargo.toml", "package.blood", "workspace.blood", "package.json", "pyproject.toml",
     "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle",
     "CMakeLists.txt", "Gemfile", "composer.json", "mix.exs",
     "Package.swift", "pubspec.yaml", "build.zig", "dune-project",

@@ -5,6 +5,7 @@
 **Read this index to the end before following any link.** A reference never replaces the remainder of the file that contains it — read the referenced file, then return to the next line and continue.
 
 
+- [Blood conventions](blood_conventions.md) — pre-alpha Blood language: claudemgr/blood templates, casjaysdev/blood image, blood check/lint/test gate, plural directories and unaudited TLS/crypto
 - [Project conventions](project_conventions.md) — project spec and instruction roles, IDEA WHAT vs AI HOW, real-file CLAUDE.md/AGENTS.md parity, Codex hook behavior, template and placeholder rules
 - [Communication conventions](communication_conventions.md) — ask-if-unsure exceptions (inaccessible hardware, headless/no-GPU environments, documented reversible build defaults, missing toolchain); question-detection rules (`?`-ending, interrogative-leading messages); general posture (no third-party role attribution, truthful over agreeable, check the spec before asking)
 - [Drift prevention conventions](drift_prevention_conventions.md) — pre-edit self-check checklist (path inside project_dir, project-specific vs global rule, working-set discipline); fingerprint checks for current spec files at task, compaction, sync, and commit boundaries; spec changes are detected without waiting for user notice; agents read named current sections from disk at start and before reporting; `/clear` SessionStart-hook-bug workaround (`Codex SessionStart behavior`)

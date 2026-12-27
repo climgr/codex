@@ -168,7 +168,7 @@ __project_type_exempt() {
 import os, sys
 project_dir = sys.argv[1]
 
-manifests = ("go.mod", "Cargo.toml", "package.json", "pyproject.toml")
+manifests = ("go.mod", "Cargo.toml", "package.blood", "workspace.blood", "package.json", "pyproject.toml")
 if any(os.path.isfile(os.path.join(project_dir, m)) for m in manifests):
     sys.exit(1)
 
@@ -509,6 +509,20 @@ case "$BLOCK_HOST_TOOLCHAIN_FIRST_BASE" in
     $(__toolchain_image "casjaysdev/rust:latest" "$BLOCK_HOST_TOOLCHAIN_PROJECT_DIR") \\
     ${CMD}"
     __block "$BLOCK_HOST_TOOLCHAIN_FIRST_BASE" "$BLOCK_HOST_TOOLCHAIN_DOCKER_CMD" "~/.codex/memory/rust_conventions.md"
+    ;;
+
+  # ── Blood ────────────────────────────────────────────────────────────────
+  blood)
+    BLOCK_HOST_TOOLCHAIN_DOCKER_CMD="  docker run --rm \\
+    --name \"${BLOCK_HOST_TOOLCHAIN_PROJECT_NAME}-\$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \\n' | cut -c1-8)\" \\
+    --memory=\"${BLOCK_HOST_TOOLCHAIN_DOCKER_MEM}\" --cpus=\"${BLOCK_HOST_TOOLCHAIN_DOCKER_CPUS}\" \\
+    -v \"\$PWD\":/app \\
+    -v \"\${BLOOD_PKG_CACHE:-\${TMPDIR:-\${HOME}/.local/tmp}/${BLOCK_HOST_TOOLCHAIN_PROJECT_ORG}/${BLOCK_HOST_TOOLCHAIN_PROJECT_NAME}/blood/cache}\":/blood-cache \\
+    -w /app \\
+    -e BLOOD_PKG_CACHE=/blood-cache \\
+    $(__toolchain_image "casjaysdev/blood:latest" "$BLOCK_HOST_TOOLCHAIN_PROJECT_DIR") \\
+    ${CMD}"
+    __block "$BLOCK_HOST_TOOLCHAIN_FIRST_BASE" "$BLOCK_HOST_TOOLCHAIN_DOCKER_CMD" "~/.codex/memory/blood_conventions.md"
     ;;
 
   # ── Node / JavaScript / TypeScript runtime & package managers ─────────────
