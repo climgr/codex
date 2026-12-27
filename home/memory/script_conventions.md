@@ -508,6 +508,34 @@ Processes killed by a signal exit with `128 + {signal}`:
 - Explicit `--help` and `--version` output goes to stdout and exits `0`; usage errors print the problem and a usage hint to stderr and exit `2`.
 - Emit color and emoji only when the stream is a terminal and `NO_COLOR` is unset; pipes and files receive plain text.
 
+## Path Checks
+
+Test a path's type before using it (`-d`, `-f`, `-S`, `-p`, `-x`; "nothing" is `! -e` and `! -L`). A wrong type is an error, never deleted or replaced to make it fit, except a regular file inside the script's own tree where a directory belongs (logged). Full rules: `filesystem_conventions.md`.
+
+## Booleans (truthy/falsey)
+
+Booleans are never hardcoded: every value or reply is read with `__is_true` / `__is_false`, never compared with a literal `yes`, `no`, `1`, `0`, `true`, `false` or `on`. Empty or unset takes the default. `ask` means prompt the user and read the reply with the same helpers (empty reply takes the default, anything else unrecognized asks again; with no TTY the default applies). Full rules: `boolean_conventions.md`.
+
+```bash
+# The one list of boolean words
+__is_true() {
+  case "$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')" in
+  1|y|t|yes|true|on|ok|okay|enable|enabled|yep|yup|\
+  yeah|ja|aye|si|oui|da|hai|affirmative|accept|allow|grant|agree|\
+  approve|confirm|permit|include|active|sure|totally|always) return 0 ;;
+  *) return 1 ;;
+  esac
+}
+__is_false() {
+  case "$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')" in
+  0|n|f|no|false|off|disable|disabled|nope|nah|nay|nee|\
+  nix|nein|non|niet|iie|lie|negative|reject|block|revoke|deny|disagree|\
+  decline|cancel|forbid|exclude|inactive|noway|never|none) return 0 ;;
+  *) return 1 ;;
+  esac
+}
+```
+
 ## CLI Flags and Argument Parsing
 
 ### Standard flags (all interactive scripts, all shells)

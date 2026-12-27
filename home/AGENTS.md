@@ -108,12 +108,16 @@ spec or tracking files in the upstream tree.
   `gitcommit` to verify it matches the diff.
 - Use absolute paths with `cd` in scripts, Makefiles, CI steps, and shell tool
   calls. Create parent directories before writing, using the language's normal
-  API or `mkdir -p` in shell.
+  API or `mkdir -p` in shell. A missing directory below an app directory is
+  created on demand; never fail only because that directory is absent.
 - Use spaces for indentation (2 spaces by default, 4 for Python and Rust); use
   tabs only where the file format requires them, such as Makefile recipes and
   Go source formatted by `gofmt`.
 - Use language-specific directory naming: Go source directories are singular;
   other language source directories and tooling directories are plural.
+- Check path types before using them; wrong types are errors and never replaced
+  to make them fit, except a regular file inside an app's own tree where a
+  directory belongs. See `~/.codex/memory/filesystem_conventions.md`.
 - Follow established standards such as POSIX exit codes, HTTP status codes,
   RFCs, semantic versioning, and ISO 8601; do not invent wire protocols. Load
   `~/.codex/memory/standards_reference.md` when the relevant standard needs
@@ -126,6 +130,12 @@ spec or tracking files in the upstream tree.
 - Search for an existing implementation before creating a new one. See
   `reuse_conventions.md` for functions, values, UI components, and system
   configuration.
+- For repository renames and metadata, follow
+  `repository_conventions.md`: update files and remote identity only when the
+  user requests a rename, keep description/website/topics current, and never
+  change visibility without explicit direction (subject to the local zone).
+- Booleans are never parsed by comparing with literal words or digits. Use the
+  language helpers and word list in `boolean_conventions.md`.
 - When changing a pattern or identifier, search the defined working set before
   and after the edit. Resolve every remaining match or document it as an
   intentional exception before preparing a commit.
@@ -190,10 +200,11 @@ values with `xxxxx`; never show partial values. See
 ## Security and Product Defaults
 
 Unless the project's authoritative `AI.md`, `IDEA.md`, or `SPEC.md`, or an
-applicable project-type rule, defines otherwise, default to an MIT license, a
-single self-contained binary, and a first run that works with zero
-configuration. Do not gate core features; telemetry must be opt-in. Web UIs
-must be mobile-responsive from day one.
+applicable project-type rule, defines otherwise, default to MIT source,
+GPL-3.0-or-later binaries, and WTFPL for standalone scripts; use a single
+self-contained binary and a first run that works with zero configuration. Do
+not gate core features; telemetry must be opt-in. Web UIs must be
+mobile-responsive from day one.
 
 Build security into code: parameterize database queries, use constant-time
 credential comparisons, and protect against CSRF, XSS, SSRF, IDOR, and path

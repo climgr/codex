@@ -324,21 +324,21 @@ Every Rust TUI/CLI binary must honor the `NO_COLOR` environment variable ([no-co
 
 ```rust
 // Color resolution order (highest precedence first):
-// 1. --color=no  or  --color=yes
+// 1. --color=off  or  --color=on (any truthy/falsey word)
 // 2. NO_COLOR env var present (any value) → disable color and emojis
 // 3. --color=auto → check std::io::stdout().is_terminal()
 fn resolve_color(flag: &str) -> bool {
-    match flag {
-        "yes" => true,
-        "no"  => false,
-        // "auto"
-        _     => {
-            if std::env::var_os("NO_COLOR").is_some() {
-                return false;
-            }
-            std::io::IsTerminal::is_terminal(&std::io::stdout())
-        }
+    if config::is_truthy(flag) {
+        return true;
     }
+    if config::is_falsy(flag) {
+        return false;
+    }
+    // "auto"
+    if std::env::var_os("NO_COLOR").is_some() {
+        return false;
+    }
+    std::io::IsTerminal::is_terminal(&std::io::stdout())
 }
 ```
 
@@ -440,7 +440,7 @@ Suppress color, emojis and cursor changes when `NO_COLOR` is set or `--color=no`
 - **Vendored or patched crates live in `src/vendor/`** (a `[patch.crates-io]` path), never a root `vendor/`
 
 - **No `*-sys` dynamic linkage** — vendored C deps must be statically linked; no `.so`/`.dylib`/`.dll` at runtime
-- **GPL-family code dependencies denied by default** — they need the documented license review and an explicit `{project_dir}/IDEA.md` exception; LGPL may stay compatible with MIT when all LGPL conditions are met, GPL/AGPL integration may require broader copyleft obligations
+- **Dependency licenses follow `~/.codex/memory/project_files.md § Licensing Policy`** — `cargo deny check licenses` allows exactly that list; `license = "MIT"` in Cargo.toml is the source license, binaries are GPL-3.0-or-later
 - **`CDLA-Permissive-2.0` only for `webpki-roots`** (certificate data `reqwest` embeds), as a per-crate exception in `deny.toml` (`exceptions`) and `about.toml`, never a blanket allow; `LICENSE.md` lists the crate and carries the full agreement text
 - **No `dlopen` or runtime extension loading** — unless `{project_dir}/IDEA.md` defines a hardened plugin contract
 - **No CDN/network fetch on first run** — all assets embedded at build time; binary works air-gapped
@@ -459,7 +459,7 @@ GUI surfaces must support **both X11 and Wayland** as first-class backends — n
 
 - Linux: musl target for fully static binary (`x86_64-unknown-linux-musl`) where no native libs needed
 - Windows: static CRT via MinGW GNU targets (`x86_64-pc-windows-gnu`, `aarch64-pc-windows-gnullvm`) — `casjaysdev/rust:latest` ships no MSVC toolchain, so `*-pc-windows-msvc` is not buildable in the standard image
-- macOS: link against system frameworks — no dylib vendoring
+- macOS: link against system frameworks — no dylib vendoring. The build image ships no Apple SDK; it stubs `CoreFoundation`, `Foundation`, `IOKit`, `OpenDirectory`, `Security`, `SystemConfiguration` and `libobjc` under its `SDKROOT`. Another framework or symbol fails at link: add it to the image stubs or drop the crate
 - `strip = true` in release profile handles symbol stripping
 
 ## Linting & Formatting

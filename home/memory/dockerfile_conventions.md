@@ -236,8 +236,7 @@ This ensures workflows function correctly after a fork without editing any value
 # Install packages
 RUN apk add --no-cache bash curl tini tor i2pd tzdata ca-certificates ...
 
-# Create runtime directories
-RUN mkdir -p /config /data/...
+# No runtime directories: the binary creates them from the env vars, and volume mounts create the mount points
 
 # Copy binary from builder
 COPY --from=builder /app /usr/local/bin/{name}
@@ -246,7 +245,7 @@ COPY --from=builder /app /usr/local/bin/{name}
 COPY docker/rootfs/ /
 
 # Copy Dockerfile into image for reference
-# NOTE: if the image declares a non-root USER (see "Non-root User" below), /root/Dockerfile is
+# NOTE: if the image declares a non-root USER (see "Runtime User" below), /root/Dockerfile is
 # not readable by the runtime user. In that case copy to a world-readable path instead, e.g.
 # COPY docker/Dockerfile /usr/local/share/{name}/Dockerfile
 COPY docker/Dockerfile /root/Dockerfile
@@ -275,38 +274,39 @@ ENTRYPOINT [ "tini", "-p", "SIGTERM", "--", "/usr/local/bin/entrypoint.sh" ]
 - Internal port is always 80; host mapping is in `docker-compose.yml`
 - `docker/rootfs/` mirrors Linux FHS — files placed there are `COPY`'d into the image at `/`
 - `apk add --no-cache` — never without `--no-cache`
-- **Image contract** — EVERY image the project ships (release, `:devel`, the all-in-one Debian image, any variant) installs `bash`, `curl`, `tor`, `i2pd`, `tini`, `tzdata` and `ca-certificates` in its FINAL stage. `tor` and `i2pd` are installed even though I2P is opt-in: a missing package is an image bug, never a runtime fallback. A project may ADD packages, never remove these
-- **Image check** — after every build, CI and `tests/docker.sh` run `docker run --rm --entrypoint sh {image} -c 'for c in bash curl tor i2pd tini; do command -v "$c" || exit 1; done'` and fail on any missing command
+- **Image contract** — EVERY image the project ships (release, `:devel`, the all-in-one Debian image, any variant) installs `bash`, `curl`, `tor`, `i2pd`, `tini`, `tzdata` and `ca-certificates` in its FINAL stage; the server template images also install `git`. HYBRID has no Tor or I2P: its images install `bash`, `curl`, `tini`, `tzdata` and `ca-certificates`, and never `tor` or `i2pd`. `tor` and `i2pd` are installed even though I2P is opt-in: a missing package is an image bug, never a runtime fallback. A project may ADD packages, never remove these
+- **Image check** — after every build, CI and `tests/docker.sh` run `docker run --rm --entrypoint sh {image} -c 'for c in bash curl tor i2pd tini; do command -v "$c" || exit 1; done'` (HYBRID: without `tor i2pd`) and fail on any missing command
 - No secrets, credentials, or `.env` values baked into the image
 
-## Non-root User
+## Runtime User
 
-Containers must not run as root unless the process genuinely requires it. Add to the runtime stage after `chmod`:
-
-```dockerfile
-# Create a non-root user for runtime
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
-USER appuser
-```
-
-If the app must bind to port 80 (or other privileged ports): use `tini` + `setcap` or remap to an unprivileged port (≥1024) inside the container and map externally via `docker-compose.yml`. Exceptions (filesystem mounts, device access, service management) must be documented in `{project_dir}/IDEA.md`.
+For the server templates: no `USER` directive and no user creation in the Dockerfile. The container starts `tini → entrypoint.sh → binary`, and the binary creates its directories, users and permissions and drops privileges itself. For a third-party or custom image whose process cannot drop privileges, run it as a non-root user.
 
 ## entrypoint.sh
 
-`docker/rootfs/usr/local/bin/entrypoint.sh` is the only file that should live between `tini` and the application binary. Minimum required content:
+`docker/rootfs/usr/local/bin/entrypoint.sh` is the only file between `tini` and the application binary. It is minimal: export environment defaults, optionally start helper services, then `exec` the binary.
 
 ```bash
 #!/usr/bin/env bash
-# shellcheck shell=bash
-# entrypoint.sh — container startup script
-# Called by: tini → entrypoint.sh → app
-# Add pre-start setup here (env checks, migrations, etc.)
-exec "$@"
+set -eo pipefail
+
+APP_NAME="{project_name}"
+APP_BIN="/usr/local/bin/${APP_NAME}"
+
+export TZ="${TZ:-America/New_York}"
+export CONFIG_DIR="${CONFIG_DIR:-/config/${APP_NAME}}"
+export DATA_DIR="${DATA_DIR:-/data/${APP_NAME}}"
+
+flags=(--port "${PORT:-80}")
+
+exec "${APP_BIN}" --address "${LISTEN:-[::]}" "${flags[@]}" "$@"
 ```
 
 Rules:
-- Must end with `exec "$@"` — replaces the shell process with the app so PID 1 signal handling is preserved
-- Never `source` secrets or credentials — use environment variables injected at runtime
+- Builds flags from `LISTEN` and `PORT` only; the binary reads `DEBUG` itself
+- Ends with `exec` of the binary, which then handles signals itself; trap signals only to stop helper services before that
+- Never creates directories, users or permissions and never manages Tor — the binary does
+- All customization goes here; never change `ENTRYPOINT` or `CMD`
 - Always executable (`chmod 755`)
 
 ## Dockerfile.dev — Devel Image
@@ -317,7 +317,7 @@ Rules:
 
 - **Same image structure as release** — not a toolchain image; the compiled binary is baked in, not mounted at runtime
 - **Binary runs in debug mode** — pass debug flags via `ENV` or `CMD`; do not change the image structure
-- **`MODE=devel`** — set via `ENV` in `Dockerfile.dev` (not the release `Dockerfile`). The application must accept `dev`, `devel`, and `development` as synonymous valid values for `MODE`
+- **`ENV MODE=development`** — baked only in `Dockerfile.dev` (the release `Dockerfile` sets no `MODE`)
 - **Pushed to the registry** as `{project_org}/{project_name}:devel` — built by a `build-devel` **job inside the same `docker.yml`** workflow that builds the standard image (never a separate `docker-devel.yml` file). `docker.yml`'s `on:` block gains a `schedule: - cron: '0 4 * * *'` trigger alongside its existing push/tag/`workflow_dispatch` triggers; `build-devel` runs on that schedule, `workflow_dispatch` and pushes, but only on `main` (there is no `master`, `devel`, `dev` or `beta` branch), while `build-standard` runs on every push except the schedule event. One file, shared triggers/env/concurrency group, no duplicated workflow boilerplate. Where an all-in-one image exists (`docker/Dockerfile.aio`), it is *also* a single-file, multi-job workflow (`docker-aio.yml`) — the AIO image is the only image type that gets its own dedicated workflow file, because it is a materially different image (different base, different service composition), not just a different build mode. There is no `Dockerfile.dev.aio` by default, so `docker-aio.yml` normally has no devel job/tag unless a project explicitly adds that variant
 - **No source mount, no hot-reload** — source is compiled into the image at build time; for live-reload development use the compose dev service with the `:devel` image
 - Starts with `tini → entrypoint.sh → {binary} --debug` (or equivalent debug flag for the project)
@@ -419,7 +419,7 @@ Both `volumes/` and `docker/volumes/` are gitignored — runtime data is never c
 
 ### Dev Compose (`docker-compose.dev.yml`)
 
-Human debug/devel only. Uses the `:devel` image (built from `docker/Dockerfile.dev`). `DEBUG` on, `MODE: dev`, no `172.17.0.1:` bind, no valkey.
+Human debug/devel only. Uses the `:devel` image (built from `docker/Dockerfile.dev`). `DEBUG` on, `MODE: development`, no `172.17.0.1:` bind, no valkey.
 
 ```yaml
 name: {name}
@@ -439,8 +439,8 @@ services:
     pull_policy: always
     logging: *default-logging
     environment:
-      DEBUG: 1
-      MODE: dev
+      DEBUG: true
+      MODE: development
       PORT: 80
       TZ: ${TZ:-America/New_York}
     volumes:
@@ -676,10 +676,10 @@ Rules:
 
 ### Test Compose (`docker-compose.test.yml`)
 
-Testing the built binary/server. `DEBUG` on, `MODE: dev`, `172.17.0.1:` bind, valkey included.
+Automated testing with the `:devel` image. `DEBUG: true`, `MODE: development`, `172.17.0.1:` bind, ephemeral valkey; the test script sets `TEST_RUN_NAME` and `TEST_HOST_PORT`.
 
 ```yaml
-name: {name}
+name: ${TEST_RUN_NAME:?set by the test script}
 
 x-logging: &default-logging
   driver: json-file
@@ -689,22 +689,23 @@ x-logging: &default-logging
 
 services:
   {name}:
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile
-    container_name: {name}-app
+    image: ghcr.io/{org}/{name}:devel
+    container_name: ${TEST_RUN_NAME:?}-app
     hostname: {name}
     restart: "no"
+    pull_policy: always
     logging: *default-logging
     environment:
-      DEBUG: 1
-      MODE: dev
+      DEBUG: true
+      MODE: development
       PORT: 80
       TZ: ${TZ:-America/New_York}
       CACHE_URL: valkey://{name}-cache:6379
     volumes:
-      - ./volumes/config:/config:z
-      - ./volumes/data:/data:z
+      # CRITICAL: ./volumes/ must resolve to $TEMP_DIR/volumes/, NOT project directory
+      # This file MUST be copied to a temp directory before running (unless invoked via tests/ scripts)
+      - ./volumes/config:/config
+      - ./volumes/data:/data
     ports:
       # host port is chosen at run time by the test script (a free port in 64xxx exported as TEST_HOST_PORT), never a fixed number
       - "172.17.0.1:${TEST_HOST_PORT}:80"
@@ -722,7 +723,7 @@ services:
 
   {name}-cache:
     image: valkey/valkey:alpine
-    container_name: {name}-cache
+    container_name: ${TEST_RUN_NAME:?}-cache
     restart: "no"
     logging: *default-logging
     tmpfs:
@@ -740,8 +741,8 @@ services:
 networks:
   {name}:
     driver: bridge
-    # explicit name for reliable cleanup
-    name: {name}
+    # per-run name, removed by docker compose down
+    name: ${TEST_RUN_NAME:?}
 ```
 
 Test Compose rules:
@@ -749,8 +750,8 @@ Test Compose rules:
 - AI copies `docker-compose.test.yml` to a temp dir before running — `./volumes` resolves to `{tempdir}/volumes/`
 - Named bridge network for all test services — never `--network host` or default bridge
 - The valkey cache service uses `tmpfs` — no persistent volume, always starts clean
-- **Dev and test use production's names**: container names (`{name}-app`, `{name}-cache`), the compose `name:` and the network are the same in every file, so the three files differ by environment variables only (plus the image tag and port binding). Dev and test never run on a production host: a shared name makes `docker compose up` there adopt and replace production's containers, so never run them on one
-- Network name is explicit (`{name}`) so `docker network rm {name}` cleans up reliably
+- **Per-run names in test**: compose `name:`, container names and network come from `${TEST_RUN_NAME}`, so a test never adopts or replaces another stack; dev and production use the `{name}` names
+- After the run: `docker compose down -v --remove-orphans`, then remove that temp dir
 - Never mount `./volumes/` or any project directory path at runtime during tests
 
 ### AI Docker Compose rules

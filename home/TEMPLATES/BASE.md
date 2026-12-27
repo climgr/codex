@@ -74,6 +74,7 @@ security assumptions, and any exceptions.)
 - It MUST state which surfaces exist: GUI, TUI, CLI, server, library, or a subset
 - It MUST define user flows, stored data, trust boundaries, abuse cases, and platform constraints
 - Language-specific exceptions and deviations from AI.md rules MUST be documented here
+- `### Terminology` is REQUIRED when the project has words of its own, or gives a common word a narrower meaning; otherwise omitted. Table: `Term`, `Meaning` (one sentence), `Not` (words never used for it). One concept, one term, used exactly in code, commands, config keys, English UI text and docs. It never changes or renames what AI.md names
 
 ---
 
@@ -141,9 +142,9 @@ Update these when their subject changes:
 
 | Rule | Description |
 |------|-------------|
-| **MIT License** | All project code is MIT licensed unless IDEA.md explicitly states an additional compatible license policy |
+| **Source MIT, binaries GPL** | Source code is MIT; every built binary is GPL-3.0-or-later (`distribution_license` in IDEA.md when different) |
 | **3rd party attribution** | All third-party licenses are listed in `LICENSE.md` |
-| **GPL / AGPL / LGPL denied by default** | Static linking would relicense the binary away from MIT; allowed only via a documented IDEA.md exception |
+| **Dependency licenses** | MIT, BSD, Apache-2.0, ISC, MPL-2.0, Zlib, LGPL, GPL-2.0-or-later, GPL-3.0 allowed with attribution; AGPL only when IDEA.md names it; GPL-2.0-only, source-available and unknown denied. Separate manuals, datasets and assets may keep their own licenses when every condition is met |
 | **Free & open source** | No paid tiers, enterprise gating, or artificial feature segmentation |
 | **No activation gates** | No license keys, phone-home unlocks, or paywalled code paths |
 
@@ -276,12 +277,13 @@ Docker is **REQUIRED**. The language toolchain MUST NOT run on the host.
 
 ```text
 docker/
-├── Dockerfile              # builds the dev/build/test image from the standard language image
+├── Dockerfile              # multi-stage runtime image: language builder stage + minimal runtime stage
+├── Dockerfile.dev          # optional devel image (baked MODE=development, tagged :devel)
 ├── docker-compose.yml      # production/human runtime
 ├── docker-compose.dev.yml  # human development only (debug/devel)
 ├── docker-compose.test.yml # automated testing
 ├── rootfs/                 # build-time overlay, mirrors the container filesystem
-│   └── usr/local/bin/entrypoint.sh  # sets non-root UID/GID, prepares cache dirs
+│   └── usr/local/bin/entrypoint.sh  # minimal: env defaults, then exec of the application
 └── README.md               # how to build, run tests, run the app
 ```
 
@@ -289,8 +291,8 @@ See `~/.codex/memory/dockerfile_conventions.md` for the required layout, fields,
 
 ### Mandatory Image Properties
 
-- Base image: standard maintained image for the language (`casjaysdev/go:latest`, `casjaysdev/rust:latest`, `node:alpine`) — rolling, never pinned to a version tag
-- Non-root user matching host UID/GID by default
+- Builder stage and toolchain runs use the standard maintained language image (`casjaysdev/go:latest`, `casjaysdev/rust:latest`, `node:alpine`) — rolling, never pinned to a version tag
+- Runtime user per `~/.codex/memory/dockerfile_conventions.md § Runtime User`
 - Language toolchain caches persist across runs (host directories or named volumes, per the language conventions)
 - `CGO_ENABLED=0` for Go; static linking for Rust; equivalent for other languages
 
@@ -538,9 +540,9 @@ Must contain at minimum:
 
 Must contain:
 
-- Full text of the project license (MIT by default)
-- Attribution for all third-party dependencies with their licenses
-- Any GPL/AGPL/LGPL exceptions documented per PART 0
+- `# 1. Source Code` — MIT license text
+- `# 2. Built Binaries` — GPL-3.0-or-later statement, source location and GPL-3.0 text
+- `# 3. Attributions` — every third-party dependency with its license, and any AGPL exception
 
 ## In-Code Documentation
 
@@ -560,7 +562,7 @@ Must contain:
 - [ ] Root `AGENTS.md` is an exact real-file copy of `CLAUDE.md`
 - [ ] `.codex/memory/` directory exists (with an empty `MEMORY.md` index if no entries yet) and is committed, not gitignored
 - [ ] `README.md` created
-- [ ] `LICENSE.md` created (MIT + dependency attribution)
+- [ ] `LICENSE.md` created (MIT source, GPL-3.0-or-later binaries, attributions)
 - [ ] `.gitignore` created
 - [ ] `release.txt` is empty, missing, or holds the local-build version (optional; CI never reads it)
 - [ ] `docker/Dockerfile` created and builds successfully
@@ -649,4 +651,11 @@ official_site: {official_site}
 ### Security assumptions and exceptions
 
 (Any intentional deviations from default security rules, with justification)
+
+### Terminology
+
+(Only when the project has terms of its own; otherwise omit.)
+
+| Term | Meaning | Not |
+|------|---------|-----|
 ```
