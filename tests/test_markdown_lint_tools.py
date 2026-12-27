@@ -40,6 +40,9 @@ class MarkdownLintToolTests(unittest.TestCase):
     def test_wrapped_gate_commands_are_classified(self):
         commands = (
             (("timeout", "60", "docker", "run", "--rm", "image", "make", "test"), {"test"}),
+            (("timeout", "-k", "30", "600", "make", "test"), {"test"}),
+            (("timeout", "--kill-after", "30s", "600s", "make", "test"), {"test"}),
+            (("timeout", "-s", "TERM", "-k30s", "600s", "make", "test"), {"test"}),
             (("incus", "exec", "codex-test", "--", "go", "test", "./..."), {"test"}),
             (("ssh", "builder", "cargo +nightly clippy"), {"lint"}),
             (("kubectl", "exec", "pod-name", "--", "pytest", "-q"), {"test"}),

@@ -225,8 +225,15 @@ def unwrap(argv):
             continue
         if name == "timeout":
             args.pop(0)
+            value_flags = {"-k", "--kill-after", "-s", "--signal"}
             while args and args[0].startswith("-"):
-                args.pop(0)
+                option = args.pop(0)
+                if option in value_flags and args:
+                    args.pop(0)
+                elif option.startswith(("--kill-after=", "--signal=")) or (
+                    option[:2] in {"-k", "-s"} and len(option) > 2
+                ):
+                    continue
             if args:
                 args.pop(0)
             continue
