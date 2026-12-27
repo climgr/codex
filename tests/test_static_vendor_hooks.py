@@ -1,5 +1,6 @@
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,6 +18,24 @@ def run_write_hook(hook_name, file_path, content):
     }
     return subprocess.run(
         ["bash", str(HOOKS_DIR / hook_name)],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def run_apply_patch_policy(root, file_path, content):
+    patch = (
+        "*** Begin Patch\n*** Add File: "
+        + file_path
+        + "\n+"
+        + content.rstrip("\n")
+        + "\n*** End Patch"
+    )
+    payload = {"cwd": str(root), "tool_input": {"command": patch}}
+    return subprocess.run(
+        [sys.executable, str(PROJECT_DIR / "home/apply-patch-policy.py")],
         input=json.dumps(payload),
         capture_output=True,
         text=True,
@@ -112,6 +131,41 @@ class StaticVendorHookTests(unittest.TestCase):
             self.assertEqual(
                 other_vendor_result.returncode, 2, other_vendor_result.stderr
             )
+
+    def test_attribution_hook_allows_vendor_source_only(self):
+        with tempfile.TemporaryDirectory() as temp_root:
+            root = Path(temp_root)
+            attribution = "Generated " + "by " + "Codex\n"
+            allowed = root / "src/vendor/library/src/lib.rs"
+            forbidden = root / "src/library/src/lib.rs"
+
+            allowed_result = run_write_hook(
+                "no-ai-attribution.sh", allowed, attribution
+            )
+            self.assertEqual(allowed_result.returncode, 0, allowed_result.stderr)
+
+            forbidden_result = run_write_hook(
+                "no-ai-attribution.sh", forbidden, attribution
+            )
+            self.assertEqual(forbidden_result.returncode, 2, forbidden_result.stderr)
+            self.assertIn("AI attribution phrase", forbidden_result.stdout)
+
+    def test_apply_patch_policy_allows_vendor_attribution_but_keeps_secret_scan(self):
+        with tempfile.TemporaryDirectory() as temp_root:
+            root = Path(temp_root)
+            attribution = "Generated " + "by " + "Codex\n"
+
+            vendor_result = run_apply_patch_policy(
+                root, "src/vendor/library/src/lib.rs", attribution
+            )
+            self.assertEqual(vendor_result.returncode, 0, vendor_result.stderr)
+
+            secret = "AKIA" + "ABCDEFGHIJKLMNOP"
+            secret_result = run_apply_patch_policy(
+                root, "src/vendor/library/src/credentials.rs", secret
+            )
+            self.assertEqual(secret_result.returncode, 2, secret_result.stderr)
+            self.assertIn("secret", secret_result.stdout.lower())
 
 
 if __name__ == "__main__":

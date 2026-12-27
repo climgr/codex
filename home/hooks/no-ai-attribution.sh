@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202609020210-git
+##@Version           :  202612272141-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -18,9 +18,9 @@
 # @@sudo/root        :  no
 # @@Template         :  shell/bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
+# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202609020210-git"
+VERSION="202612272141-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -uo pipefail
 # - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -80,6 +80,27 @@ except Exception:
 '
 }
 # - - - - - - - - - - - - - - - - - - - - - - - - -
+__is_vendored_path() {
+  python3 -c '
+import json, os, sys
+try:
+    d = json.load(sys.stdin)
+    tool_input = d.get("tool_input", {})
+    path = tool_input.get("file_path", "")
+    cwd = d.get("cwd") or os.getcwd()
+    absolute = os.path.abspath(os.path.join(cwd, path))
+    parts = absolute.replace("\\", "/").split("/")
+    for index in range(len(parts) - 1):
+        if parts[index:index + 2] == ["src", "vendor"]:
+            raise SystemExit(0)
+        if parts[index:index + 4] == ["src", "server", "static", "vendor"]:
+            raise SystemExit(0)
+except Exception:
+    pass
+raise SystemExit(1)
+'
+}
+# - - - - - - - - - - - - - - - - - - - - - - - - -
 __require_cmd python3
 __require_cmd grep
 # - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -87,6 +108,12 @@ INPUT="$(cat)"
 CONTENT="$(printf '%s' "$INPUT" | __extract_content)"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 [ -z "$CONTENT" ] && exit 0
+# - - - - - - - - - - - - - - - - - - - - - - - - -
+# Vendored source retains upstream attribution verbatim. Secret scanning and
+# the other file policy hooks still run for these paths.
+if printf '%s' "$INPUT" | __is_vendored_path; then
+  exit 0
+fi
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # AGENTS.md's Output section scopes this rule to trailers/footers ("no
 # Co-Authored-By:, AI-tool trailers, or 'Generated with X' footers") — not
@@ -102,9 +129,9 @@ CONTENT="$(printf '%s' "$INPUT" | __extract_content)"
 # per-line `while read` spawned a sed AND a grep for every line, which grew
 # quadratically: an 8KB file took ~24s against this hook's 10s timeout
 # timeout, so any sizable Write/Edit failed as a hook error instead of passing.
-if printf '%s\n' "$CONTENT" \
-  | sed -E 's/^[[:space:]]*(#|\/\/|<!--|\*|-|>)+[[:space:]]*//; s/^[[:space:]]*["'"'"'`]+//' \
-  | grep -qiE -- "^(${ATTRIBUTION_PATTERN})"; then
+if printf '%s\n' "$CONTENT" |
+  sed -E 's/^[[:space:]]*(#|\/\/|<!--|\*|-|>)+[[:space:]]*//; s/^[[:space:]]*["'"'"'`]+//' |
+  grep -qiE -- "^(${ATTRIBUTION_PATTERN})"; then
   # AI.md Part 6's blocking-output format writes the reason to both streams:
   # stderr so Codex feeds it back as the block reason, stdout so the
   # same text is also captured in the session transcript.

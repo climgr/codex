@@ -45,6 +45,9 @@ Applies to: HTTP servers, gRPC services, WebSocket servers, background daemons, 
 - Validate all required config at startup; exit non-zero immediately if required values are missing or invalid — do not start partially configured.
 - Log the listening address and version on startup.
 
+### Service environment
+- Generated systemd and OpenRC service definitions set `HOME={data_dir}` for the dedicated service account, and that account owns `{data_dir}`. Do not rely on a login shell to define `HOME` for a service.
+
 ### Observability
 - **Metrics endpoint** — expose `GET /metrics` in Prometheus text format (or equivalent for the observability stack); required for any server that runs in a container or behind a load balancer
 - Minimum metrics to expose: request count, request duration (histogram), error count, active connections, build version (gauge with label)
@@ -89,7 +92,7 @@ Applies to: native windowed applications on Linux, macOS, Windows.
 ### Display backend (Linux/BSD)
 - **Both X11 and Wayland are required as first-class backends** — not one as fallback of the other.
 - Auto-detect at runtime: prefer Wayland when `$WAYLAND_DISPLAY` is set; fall back to X11 when `$DISPLAY` is set; exit with a clear error if neither is available.
-- **Never auto-launch a GUI in SSH/MOSH/headless contexts** — check `$DISPLAY` / `$WAYLAND_DISPLAY` before initializing any display backend. Fall back to TUI or CLI when no display is available.
+- **Never auto-launch a GUI in SSH/MOSH/headless contexts** — check `$DISPLAY` / `$WAYLAND_DISPLAY` before initializing any display backend. Fall back only to another surface declared in `IDEA.md`; if none is declared, exit with a clear error.
 - No link-time hard dependency on a specific display library; use `dlopen`-style or pure-Rust display crates so the binary works on systems with either display server.
 
 ### Platform behavior
@@ -103,7 +106,7 @@ Applies to: native windowed applications on Linux, macOS, Windows.
 - Keyboard-navigable — all interactive elements reachable without a mouse.
 - Respect system dark/light mode preference.
 - Remember window size and position across sessions (write to user config dir, never to project dir).
-- `--no-gui` / detecting headless → fall back to TUI or CLI rather than crash.
+- `--no-gui` / detecting headless → use a declared TUI or CLI surface when available; do not create an undeclared surface as a fallback.
 
 ### Asset handling
 - All fonts, icons, and default themes are embedded in the binary at compile time — no first-run downloads.

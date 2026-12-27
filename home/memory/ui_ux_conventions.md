@@ -287,11 +287,13 @@ Use the color block from the **Design Token System** section above in the root s
 ## Desktop UI (native)
 
 ### Surface priority (auto-detect at runtime)
-1. **GUI** — preferred when a display server is available, the invocation is interactive and `TERM` is not `dumb`
-2. **TUI** — fallback for capable terminals without a display server
-3. **CLI** — a command, piped output, a machine-readable flag, or a non-empty `NO_COLOR` where the TUI needs formatting
+`IDEA.md` declares which GUI, TUI, and CLI surfaces exist. Apply this priority only among declared surfaces; never add an undeclared surface as a fallback.
 
-The only override is `display.mode` (`auto`, `gui`, `tui`) in `cli.yml`; there is no UI flag, subcommand or environment variable, and `server.yml` has no UI setting.
+1. **GUI** — preferred when declared, a display server is available, the invocation is interactive and `TERM` is not `dumb`
+2. **TUI** — next choice when declared and a capable terminal is available
+3. **CLI** — use when declared for commands, piped output, machine-readable requests, or a non-empty `NO_COLOR` where TUI formatting is unavailable
+
+Any `display.mode` override may select only a declared surface. Define its location and accepted values in the project spec; do not assume a UI override exists.
 
 ### Display backends (Linux/BSD) — both required
 - X11 and Wayland are first-class; neither is a fallback of the other

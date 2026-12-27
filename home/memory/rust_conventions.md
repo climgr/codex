@@ -22,6 +22,8 @@ type: user
 
 **Rust projects default to NO `docker/Dockerfile.build` or `build-toolchain.yml`** — `casjaysdev/rust:latest` is a comprehensive maintained image. Exceptions: an image declared in IDEA.md/SPEC.md/AI.md wins; a genuine custom need (proprietary SDK, vendor toolchain, exotic system libraries) allows a `Dockerfile.build`, and then it MUST be `FROM casjaysdev/rust:latest` — extend, never replace.
 
+When a CI job uses `casjaysdev/rust:latest`, declare it as the job-level `container` and run Cargo commands directly in that container. Set `container.options: "--user 0:0"` when the job needs root for workspace ownership; do not start a nested Docker container from the job.
+
 ## Toolchain Image Capabilities — casjaysdev/rust:latest
 
 Source: the `dockersrc/rust` base-image repo. Alpine-based, rolling tag, stable + nightly toolchains.
@@ -449,6 +451,13 @@ Suppress color, emojis and cursor changes when `NO_COLOR` is non-empty or `--col
 - **`aws-lc-rs` is pre-granted as the `rustls` crypto provider** (a pre-granted C-vendored exception, like the bundled SQLite of `sqlx`'s `sqlite` feature, which is the required SQLite driver and is attributed in `LICENSE.md`: it builds static and every release target must still pass the static-binary check); `ring` is deprecated by `rustls`, has no ML-KEM and is not used — `cargo tree -i ring` prints nothing.
 - Prefer `rustls` over OpenSSL: `reqwest` 0.12 with `rustls-tls-webpki-roots-no-provider` and `default-features = false`, installing the `aws-lc-rs` provider once at start.
 - **Database: `sqlx`, parameterized queries only** — the SQLite Concurrency Contract applies; see `database_conventions.md`
+
+### Release inspection and license metadata
+
+- Use the image-provided `llvm23-otool` and `llvm23-objdump` for macOS and Windows artifact inspection; do not assume unversioned LLVM aliases are installed.
+- Generate the Rust CycloneDX SBOM with `cargo cyclonedx --format json --override-filename bom`, which writes `bom.cdx.json`.
+- The generated cargo-about license region records the exact `Cargo.lock` SHA-256 in its marker. Regenerate the region when the lockfile hash changes, preserve hand-written content outside that region, and fail the check if the generated marker remains unexpanded.
+- Report allocator metrics only when the selected allocator exposes the required metrics API; do not invent allocator statistics.
 
 ## GUI Rules
 

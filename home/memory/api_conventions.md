@@ -19,6 +19,10 @@ All API routes follow these rules — no exceptions:
 
 Use `{api_version}` (project variable, default `v1`) — never hardcode the version literal in route registration code; use a constant or config value so it can be bumped in one place.
 
+### Route inventory and registration
+
+For server projects, `IDEA.md` owns the inventory of project-defined routes: method, path, authentication, purpose, and request/response summary. Treat that inventory as the source contract for route-drift checks. Keep it distinct from the router's mounted-route inventory and from public OpenAPI output: template routes and compatibility aliases may be mounted without being project-defined routes. An incomplete TODO entry is not a route contract.
+
 ### Standard route scopes
 
 | Scope | Web | API |
