@@ -28,6 +28,7 @@ inactive noway never none
 
 ## Rules
 
+- Each project provides its shared boolean helpers in project-owned source and uses them for every boolean input. If a required helper is absent, implement it within the project before using it; do not rely on an OS-level or unrelated-project helper or modify files outside the project to supply one.
 - Empty or unset takes the default.
 - An unrecognized configuration value is warned once and ignored, so the next lower layer applies; startup never stops.
 - Unrecognized input from a user is an error (HTTP: `422 VALIDATION_FAILED`).

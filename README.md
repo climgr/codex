@@ -16,7 +16,7 @@ Codex user configuration maintained by the `climgr` organization. `install.sh` d
 | `home/agents/` | Custom agent TOML definitions |
 | `home/skills/` | Codex skills installed into `~/.agents/skills/` |
 | `home/skills/asset-creation/` | Casjays Developments image and icon creation skill and its authoritative visual specification |
-| `home/memory/` | Indexed conventions, including organization/user umbrella AI.md versus child-project AI.md scope, public-data and no-VCS-command rules for umbrella directories, exact git -C restrictions, Blood pre-alpha toolchain and security rules, shared boolean parsing, filesystem path checks, and repository metadata/rename rules |
+| `home/memory/` | Indexed conventions, including organization/user umbrella AI.md versus child-project AI.md scope, public-data and no-VCS-command rules for umbrella directories, exact git -C restrictions, project-owned boolean helpers and generated-text whitespace rules, Blood pre-alpha toolchain and security rules, filesystem path checks, and repository metadata/rename rules |
 | `home/TEMPLATES/` | Project and feature specifications |
 | `install.sh` | Installs configuration into `~/.codex/` and skills into `~/.agents/skills/` |
 
