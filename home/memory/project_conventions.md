@@ -16,13 +16,25 @@ All relative file references (`AI.md`, `./src`, `./`) resolve from `$PWD`. Absol
 
 **Stay inside `{project_dir}`:** all writes and edits must target paths within `{project_dir}` unless the user explicitly names an external path. Never reach outside the project tree (e.g. `~/.codex/`, `/etc/`, another repo) on own initiative, even when a file there "should" be updated as a side effect of the task.
 
+## Organization and user-level directories
+
+An organization/user-level directory such as `~/Projects/<provider>/climgr/` or `~/Projects/<provider>/casapps/` is an umbrella for work across its child repositories. It must have its own `AI.md` describing the organization/user scope, what it contains, and the cross-repository work being done. Put that file in the organization/user directory as `AI.md`; if that directory has `.github/`, put it at `.github/AI.md` instead. These directories and their files are public by default: never put secrets, tokens, credentials, or other private data in an AI.md or other committed file.
+
+Organization/user-level directories are never repositories. Never run Git or another VCS command with the organization/user directory as the working directory or repository target, including status and discovery commands. For cross-repository work, enter each child repository and run its VCS commands there; do not run VCS commands from the umbrella directory.
+
+Do not use `git -C <child-repository>` to run commands from the umbrella directory. In child repositories, `git -C` is not a general-purpose bypass for the existing Git command restrictions: provider lookup is limited to the documented read-only `remote get-url origin` command; commits and normal pushes use `gitcommit`; raw push is limited to the exact named-branch deletion command; and `stash drop` is limited to one selected stash entry with explicit user authorization. Do not use other raw-push forms or broaden these exact exceptions.
+
+This organization/user-level `AI.md` is separate from each child repository's project `AI.md`. Do not create or edit a child repository's `AI.md` just to satisfy the organization/user-level rule. When work targets a child repository under a known organization/user directory, read the parent umbrella `AI.md` as well as the child's project `AI.md` if it has one. Use the umbrella file for cross-repository scope and instructions; use the child file for that project's scope and instructions. Existing child repositories may or may not have their own `AI.md`.
+
+The organization/user-level file is maintained as the umbrella's own description and instructions, not copied from a Go, Rust, or Android application template. Its placement rule applies even if the umbrella directory is not itself a Git repository.
+
 ---
 
 ## File roles
 
 | File | Role | Mutable during work? |
 |------|------|----------------------|
-| **AI.md** | THE HOW — implementation spec, readonly copy of the type template (go/, rust/ or blood/). Never modified after initial copy. Placeholders resolve from IDEA.md at runtime. When the template is updated in claudemgr, re-copy this file — no merge needed because it was never touched. | No |
+| **AI.md** | THE HOW — implementation spec, readonly copy of the type template (go/, rust/ or blood/) for application projects. Never modified after initial copy. Organization/user-level umbrella directories use the maintained description and instructions defined above instead; child repositories may also have their own project AI.md. Placeholders resolve from IDEA.md at runtime. When the template is updated in claudemgr, re-copy this file — no merge needed because it was never touched. | No for application template copies; yes for organization/user-level umbrella files |
 | **SPEC.md** | Project-specific rule overrides — the only place where project rules may contradict the template or global conventions. Optional; create only when a project rule must differ or an IDEA.md feature needs a technical contract that AI.md does not define. An explicit SPEC.md override wins over AI.md within its stated scope; AI.md wins over global AGENTS.md. | Yes — only when adding or changing rule overrides |
 | **IDEA.md** | THE WHAT — project intent, goal, and constraints only. Never the HOW. Three required sections (see below). Its non-goals only scope optional capabilities; they never relax AI.md baseline rules. | Yes |
 | **TODO.AI.md** | AI-owned task list. Required when working on more than 2 items. Completed items are REMOVED in the commit that completes them (not marked done and left); rules: `gitcommit_conventions.md` § TODO.AI.md Completion. | Yes |
