@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,6 +17,41 @@ def run_hook(name, payload, temp_root):
     return subprocess.run(
         ["bash", str(HOOKS_DIR / name)],
         input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=False,
+        env=environment,
+    )
+
+
+def run_read_marker(payload, temp_root):
+    environment = os.environ.copy()
+    environment["TMPDIR"] = str(temp_root)
+    return subprocess.run(
+        [sys.executable, str(PROJECT_DIR / "home/codex-read-mark.py")],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=False,
+        env=environment,
+    )
+
+
+def run_apply_patch(payload, temp_root):
+    environment = os.environ.copy()
+    environment["TMPDIR"] = str(temp_root)
+    patch = (
+        "*** Begin Patch\n*** Add File: src/new_module.py\n"
+        "+value = 1\n*** End Patch"
+    )
+    apply_payload = {
+        "cwd": payload["cwd"],
+        "session_id": payload["session_id"],
+        "tool_input": {"command": patch},
+    }
+    return subprocess.run(
+        [sys.executable, str(PROJECT_DIR / "home/apply-patch-policy.py")],
+        input=json.dumps(apply_payload),
         capture_output=True,
         text=True,
         check=False,
@@ -65,15 +101,14 @@ class UmbrellaSpecGuardTests(unittest.TestCase):
         )
         self.assertEqual(still_blocked.returncode, 2, still_blocked.stderr)
 
-        umbrella_read = run_hook(
-            "spec-guard-mark.sh",
-            self.payload("Read", self.umbrella / "AI.md"),
+        umbrella_payload = self.payload("Read", self.umbrella / "AI.md")
+        umbrella_payload["cwd"] = str(self.child)
+        umbrella_read = run_read_marker(
+            umbrella_payload,
             self.temp_root,
         )
         self.assertEqual(umbrella_read.returncode, 0, umbrella_read.stderr)
-        allowed = run_hook(
-            "spec-guard.sh", self.payload("Write", self.edit_path), self.temp_root
-        )
+        allowed = run_apply_patch(umbrella_payload, self.temp_root)
         self.assertEqual(allowed.returncode, 0, allowed.stderr)
 
     def test_changed_umbrella_spec_requires_a_fresh_read(self):
@@ -97,8 +132,11 @@ class UmbrellaSpecGuardTests(unittest.TestCase):
         ai_file = self.umbrella / ".github/AI.md"
         ai_file.write_text("# GitHub umbrella rules\n", encoding="utf-8")
 
-        marked = run_hook(
-            "spec-guard-mark.sh", self.payload("Read", ai_file), self.temp_root
+        umbrella_payload = self.payload("Read", ai_file)
+        umbrella_payload["cwd"] = str(self.child)
+        marked = run_read_marker(
+            umbrella_payload,
+            self.temp_root,
         )
         self.assertEqual(marked.returncode, 0, marked.stderr)
         allowed = run_hook(
@@ -120,6 +158,11 @@ class UmbrellaSpecGuardTests(unittest.TestCase):
                 source = (HOOKS_DIR / hook_name).read_text(encoding="utf-8")
                 self.assertNotIn("git rev-parse", source)
                 self.assertNotIn('git -C "$PWD"', source)
+
+        read_marker_source = (PROJECT_DIR / "home/codex-read-mark.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn('"git", "-C"', read_marker_source)
 
         workflow_source = (HOOKS_DIR / "validate-workflows.sh").read_text(
             encoding="utf-8"
