@@ -17,6 +17,7 @@ Read `{project_dir}/IDEA.md ## Business logic` and `## Project description` to d
 | `server` | serves requests, listens on a port, daemon, API, webhook receiver |
 | `web` | HTML UI served by a server — browser-facing pages, forms, dashboards |
 | `desktop-gui` | windowed UI, native app, desktop application |
+| `android` | installable Android application built against the Android SDK |
 | `tui` | terminal UI, interactive terminal, ncurses-style |
 | `cli` | command-line tool, one-shot invocation, scripting target |
 | `script-collection` | no compiled/interpreted-language build target (no `go.mod`/`Cargo.toml`/`package.blood`/`workspace.blood`/`package.json`/`pyproject.toml`/`build.gradle(.kts)`/`pom.xml`/`Gemfile`/`composer.json`/`Package.swift`/`pubspec.yaml`/`CMakeLists.txt`/`mix.exs`/`*.csproj`/`*.sln` at root); a set of standalone `bin/` shell scripts plus `install.sh`, typically with `completions/`, `man/`, `functions/`/`helpers/` |
@@ -111,6 +112,16 @@ Applies to: native windowed applications on Linux, macOS, Windows.
 ### Asset handling
 - All fonts, icons, and default themes are embedded in the binary at compile time — no first-run downloads.
 - No hardcoded absolute asset paths.
+
+---
+
+## Type: `android`
+
+Applies to: installable applications built for Android devices.
+
+- Use the current stable Android Gradle Plugin (AGP) release supported by the project's Android toolchain image. Pin the Gradle wrapper to an AGP-compatible release and use the JDK supplied by the image.
+- Use the current stable `compileSdk` and `targetSdk` available in the image; set `minSdk` from the project requirement (default 24 in the Android template).
+- Upgrade AGP, Gradle, JDK and SDK pins as a dedicated version change and validate it before unrelated edits.
 
 ---
 

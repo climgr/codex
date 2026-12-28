@@ -106,7 +106,7 @@ Writing any of these requires explicit user confirmation first, regardless of di
 | `tmp/`, `temp/` in root | Use `$PROJECT_TMP_DIR/runs/{run-id}/` under `${TMPDIR:-$HOME/.local/tmp}/{project_org}/{internal_name}/` |
 | `test-data/` in root | Test data goes to temp directories |
 | `build/`, `dist/`, `out/` | Use `$PROJECT_TMP_DIR/{language}/build/` or the language output path; never create generated output in the checkout (Go/Rust: `$PROJECT_TMP_DIR/{go,rust}/bin` and `release`) |
-| `vendor/` (language dependencies) | Use language module system (Go modules, Cargo.lock). Not forbidden: `src/vendor/` for vendored or patched crates, or `src/server/static/vendor/{name}/` and `src/server/static/vendor/VENDOR.md` for third-party web assets; file hooks allow both paths and skip comment and task-marker style guards there |
+| `vendor/` (language dependencies) | Use language module system (Go modules, Cargo.lock). Not forbidden: `src/vendor/` for vendored or patched crates, or `src/server/static/vendor/{name}/` and `src/server/static/vendor/VENDOR.md` for third-party web assets; write hooks permit upstream attribution in both paths while secret scanning remains active, and comment/task-marker style guards skip both paths |
 | `node_modules/` | Never committed |
 | `lib/`, `libs/` at repo root | Use proper language package structure; `lib/` nested under `src/` or similar is acceptable |
 | `utils/`, `common/` | Use specific, descriptive package names |

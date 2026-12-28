@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202610070001-git
+##@Version           :  202612280709-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -11,16 +11,17 @@
 # @@File             :  bash-content-scan.sh
 # @@Description      :  PreToolUse Bash hook: scans no-secrets.sh/no-ai-attribution.sh patterns against heredoc or echo/printf redirects, which bypass Write/Edit tool_input.
 # @@Changelog        :  20261007: Scan shell -c commands behind common wrappers.
+# @@Changelog        :  20261228: Preserve upstream attribution for approved vendored source paths while keeping secret scans active.
 # @@TODO             :  None
-# @@Other            :  Secrets respect the zone's plaintext-credential exemption (cwd-scoped); AI-attribution has no exemption; container/VM-mediated heredocs are exempt.
+# @@Other            :  Secrets respect the zone's plaintext-credential exemption (cwd-scoped); attribution permits approved vendor paths; container/VM-mediated heredocs are exempt.
 # @@Resource         :  home/hooks/no-secrets.sh, home/hooks/no-ai-attribution.sh
 # @@Terminal App     :  no
 # @@sudo/root        :  no
 # @@Template         :  shell/bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
+# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202610070003-git"
+VERSION="202612280709-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -euo pipefail
 
@@ -33,7 +34,7 @@ BASH_CONTENT_SCAN_INPUT="$(cat)"
 
 BASH_CONTENT_SCAN_INPUT_TMPFILE="$(mktemp)"
 trap 'rm -f "$BASH_CONTENT_SCAN_INPUT_TMPFILE"' EXIT
-printf '%s' "$BASH_CONTENT_SCAN_INPUT" > "$BASH_CONTENT_SCAN_INPUT_TMPFILE"
+printf '%s' "$BASH_CONTENT_SCAN_INPUT" >"$BASH_CONTENT_SCAN_INPUT_TMPFILE"
 
 python3 - "$BASH_CONTENT_SCAN_INPUT_TMPFILE" <<'PYEOF'
 import json
@@ -232,7 +233,13 @@ def extract_heredoc_bodies(text):
             delim = m.group(2)
             head = {t.rsplit("/", 1)[-1].lstrip("\\") for t in line[: m.start()].split()}
             is_container = bool(head & CONTAINER_PREFIXES)
-            target_m = re.search(r">>?\s*([^\s&|;<>]+)", line[m.end():])
+            redirect_pattern = r"(?<!<)>>?\s*([^\s&|;<>]+)"
+            target_m = re.search(redirect_pattern, line[m.end():])
+            if target_m is None:
+                preceding_redirects = list(
+                    re.finditer(redirect_pattern, line[:m.start()])
+                )
+                target_m = preceding_redirects[-1] if preceding_redirects else None
             target = target_m.group(1) if target_m else ""
             body_lines = []
             j = i + 1
@@ -276,22 +283,36 @@ ALLOWED_TEMPLATES = {
     "default.env.sample",
 }
 
-segments = []
+attribution_segments = []
 secret_segments = []
+
+
+def is_vendored_path(target):
+    normalized = os.path.normpath(target.strip("\"'` ")).replace("\\", "/")
+    parts = normalized.split("/")
+    return any(
+        parts[index:index + 2] == ["src", "vendor"]
+        or parts[index:index + 4] == ["src", "server", "static", "vendor"]
+        for index in range(len(parts))
+    )
+
+
 for body, is_container, target in extract_heredoc_bodies(cmd):
     if is_container:
         continue
-    segments.append(body)
+    if not is_vendored_path(target):
+        attribution_segments.append(body)
     if os.path.basename(target) not in ALLOWED_TEMPLATES:
         secret_segments.append(body)
 for body, target in extract_redirected_echo_printf(cmd):
-    segments.append(body)
+    if not is_vendored_path(target):
+        attribution_segments.append(body)
     if os.path.basename(target) not in ALLOWED_TEMPLATES:
         secret_segments.append(body)
 
-content = "\n".join(s for s in segments if s)
+attribution_content = "\n".join(s for s in attribution_segments if s)
 secret_content = "\n".join(s for s in secret_segments if s)
-if not content:
+if not attribution_content and not secret_content:
     sys.exit(0)
 
 # - - - secrets (mirrors no-secrets.sh) - - -
@@ -388,7 +409,7 @@ ATTRIBUTION_PATTERN = re.compile(
 # passed. Strip the same leaders and anchor the same way.
 LEADER_RE = re.compile(r"^\s*(?:#|//|<!--|\*|-|>)+\s*")
 QUOTE_RE = re.compile(r"^\s*[\"'`]+")
-for _line in content.split("\n"):
+for _line in attribution_content.split("\n"):
     _stripped = QUOTE_RE.sub("", LEADER_RE.sub("", _line))
     if ATTRIBUTION_PATTERN.match(_stripped):
         findings.append("AI attribution phrase detected")

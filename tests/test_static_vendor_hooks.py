@@ -43,6 +43,37 @@ def run_apply_patch_policy(root, file_path, content):
     )
 
 
+def run_bash_content_scan(root, file_path, content, redirect_before=False):
+    if redirect_before:
+        command = (
+            "cat > "
+            + file_path
+            + " <<'CODEX_TEST_EOF'\n"
+            + content.rstrip("\n")
+            + "\nCODEX_TEST_EOF"
+        )
+    else:
+        command = (
+            "cat <<'CODEX_TEST_EOF' > "
+            + file_path
+            + "\n"
+            + content.rstrip("\n")
+            + "\nCODEX_TEST_EOF"
+        )
+    payload = {
+        "tool_name": "Bash",
+        "cwd": str(root),
+        "tool_input": {"command": command},
+    }
+    return subprocess.run(
+        ["bash", str(HOOKS_DIR / "bash-content-scan.sh")],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 class StaticVendorHookTests(unittest.TestCase):
     def test_forbidden_file_hook_allows_only_static_vendor_exceptions(self):
         with tempfile.TemporaryDirectory() as temp_root:
@@ -136,13 +167,20 @@ class StaticVendorHookTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_root:
             root = Path(temp_root)
             attribution = "Generated " + "by " + "Codex\n"
-            allowed = root / "src/vendor/library/src/lib.rs"
+            allowed = (
+                root / "src/vendor/library/src/lib.rs",
+                root / "src/server/static/vendor/library/index.js",
+            )
             forbidden = root / "src/library/src/lib.rs"
 
-            allowed_result = run_write_hook(
-                "no-ai-attribution.sh", allowed, attribution
-            )
-            self.assertEqual(allowed_result.returncode, 0, allowed_result.stderr)
+            for allowed_path in allowed:
+                with self.subTest(path=allowed_path):
+                    allowed_result = run_write_hook(
+                        "no-ai-attribution.sh", allowed_path, attribution
+                    )
+                    self.assertEqual(
+                        allowed_result.returncode, 0, allowed_result.stderr
+                    )
 
             forbidden_result = run_write_hook(
                 "no-ai-attribution.sh", forbidden, attribution
@@ -163,6 +201,41 @@ class StaticVendorHookTests(unittest.TestCase):
             secret = "AKIA" + "ABCDEFGHIJKLMNOP"
             secret_result = run_apply_patch_policy(
                 root, "src/vendor/library/src/credentials.rs", secret
+            )
+            self.assertEqual(secret_result.returncode, 2, secret_result.stderr)
+            self.assertIn("secret", secret_result.stdout.lower())
+
+    def test_bash_content_scan_allows_vendor_attribution_but_keeps_secret_scan(self):
+        with tempfile.TemporaryDirectory() as temp_root:
+            root = Path(temp_root)
+            attribution = "Generated " + "by " + "Codex\n"
+
+            vendor_paths = (
+                "src/vendor/library/src/lib.rs",
+                "src/server/static/vendor/library/index.js",
+            )
+            for path in vendor_paths:
+                for redirect_before in (False, True):
+                    with self.subTest(path=path, redirect_before=redirect_before):
+                        vendor_result = run_bash_content_scan(
+                            root, path, attribution, redirect_before
+                        )
+                        self.assertEqual(
+                            vendor_result.returncode, 0, vendor_result.stderr
+                        )
+
+            regular_result = run_bash_content_scan(
+                root, "src/library/src/lib.rs", attribution, redirect_before=True
+            )
+            self.assertEqual(regular_result.returncode, 2, regular_result.stderr)
+            self.assertIn("AI-attribution", regular_result.stdout)
+
+            secret = "AKIA" + "ABCDEFGHIJKLMNOP"
+            secret_result = run_bash_content_scan(
+                root,
+                "src/vendor/library/src/credentials.rs",
+                secret,
+                redirect_before=True,
             )
             self.assertEqual(secret_result.returncode, 2, secret_result.stderr)
             self.assertIn("secret", secret_result.stdout.lower())

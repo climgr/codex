@@ -93,11 +93,15 @@ project_name when absent), official_site, etc.)
 
 Invalid in IDEA.md (belongs in AI.md):
   - Data models and schema definitions
-  - API route structure
+  - API or page route implementation structure; the one exception is the source-contract inventory defined below
   - Implementation patterns or technology choices
   - Security implementation decisions (how to achieve a security property, not what it must be)
   - Anything describing HOW the project is built)
 ```
+
+## Source-contract route inventories
+
+Server projects record complete project-defined API contracts in `IDEA.md`'s `### API routes` table. Browser-facing projects also record project-defined pages and form actions in `### Page routes`. Each row names the method and path, authentication, purpose, and request/input and response/result summary. These inventories describe externally visible capabilities, not handler code, middleware, schema or route registration. Template-owned and compatibility routes may be mounted without appearing as project-defined routes. An incomplete TODO is not a route contract.
 
 ## Placeholder system
 

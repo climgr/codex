@@ -21,7 +21,7 @@ Use `{api_version}` (project variable, default `v1`) — never hardcode the vers
 
 ### Route inventory and registration
 
-For server projects, `IDEA.md` owns the inventory of project-defined routes: method, path, authentication, purpose, and request/response summary. Treat that inventory as the source contract for route-drift checks. Keep it distinct from the router's mounted-route inventory and from public OpenAPI output: template routes and compatibility aliases may be mounted without being project-defined routes. An incomplete TODO entry is not a route contract.
+For server projects, `IDEA.md` owns complete source-contract inventories: `### API routes` lists project-defined API routes, and browser-facing projects also use `### Page routes` for pages and form actions. Each row records the method, path, authentication, purpose, and request/input and response/result summary. Use these inventories for route-drift checks. Keep them distinct from the router's mounted-route inventory and public OpenAPI output: template routes and compatibility aliases may be mounted without being project-defined routes. An incomplete TODO entry is not a route contract.
 
 ### Standard route scopes
 

@@ -456,7 +456,7 @@ jobs:
 | **LDFLAGS** | `-s -w -X 'main.Version=...' -X 'main.CommitID=...' -X 'main.BuildEpoch=...' -X 'main.OfficialSite=...'` (BuildDate is derived from BuildEpoch at runtime, not embedded) |
 | **Docker builds on push to main** | A push to `main`, a version tag, or a `*-beta` tag triggers the Docker image build; branches are local and temporary, never pushed |
 | **Docker tags** | Push to `main` → `{commit}`; `*-beta` tag → adds `beta`; tag → `{version}`, `latest`, `YYMM`, `{commit}` |
-| **Registry login** | Choose credentials by server with no fallback: `secrets.GITHUB_TOKEN` on `github.com`, `secrets.PKG_REGISTRY_TOKEN` everywhere else; user is `vars.PKG_REGISTRY_USER`, else `github.actor` (off `github.com` only). Jenkins: `GIT_CREDENTIALS_ID` names a Secret text credential (`github-token`, `gitea-token`, `forgejo-token`, `gitlab-token`) with package write access, bound with `withCredentials`; log in as `${PROJECT_ORG}` using `--password-stdin` |
+| **Registry login** | Choose credentials by server with no fallback: `secrets.GITHUB_TOKEN` on `github.com`, `secrets.PKG_REGISTRY_TOKEN` everywhere else; user is `vars.PKG_REGISTRY_USER`, else `github.actor` (off `github.com` only). Jenkins: `JENKINS_PACKAGE_CREDENTIAL_ID` names a Secret-text credential (`github-package-token`, `gitea-package-token`, `forgejo-package-token`, `gitlab-package-token`) with package write access, bound with `withCredentials`; log in as `${PROJECT_ORG}` using `--password-stdin`. Keep this separate from `JENKINS_RELEASE_CREDENTIAL_ID` |
 | **Devel image is a job in docker.yml** | `:devel` is built from `docker/Dockerfile.dev` by `build-devel` inside `docker.yml` (daily schedule, push to `main`, and `workflow_dispatch` on `main`), never by a separate workflow or `build-standard` job |
 | **No devel or dev branch** | Devel builds come from `main` only; there is no `master`, `devel`, `dev`, or `beta` branch. A beta is a pushed timestamp-beta or SemVer-beta tag, optionally prefixed with `v` or `V`. |
 | **Pull requests and merges** | A pull request runs `ci.yml` only (build, test, lint, coverage, secret scan, workflow policy) — it never publishes an image or release, and a fork PR receives no secrets. Merging into `main` is a push to that branch, so it triggers `ci.yml`, `devel.yml` (the rolling `devel` release), and `docker.yml` (the `{commit_id}` image and `:devel` image). A beta is a pushed timestamp-beta or SemVer-beta tag, optionally prefixed with `v` or `V`; a stable release is a pushed strict SemVer tag, optionally prefixed with `v` or `V`; neither is ever a merge. A PR and its target branch have different refs, so their concurrency groups never cancel each other. |
@@ -506,6 +506,20 @@ jobs:
 Third-party registry publishing uses repository secrets, not GitHub token permissions:
 - npm → `NODE_AUTH_TOKEN` secret
 - crates.io → `CARGO_REGISTRY_TOKEN` secret
+
+### Release publication and credentials
+
+Every stable-tag release publishes its artifacts, release notes, aggregate checksums and SBOM to the hosting provider's release page. The Gitea, Forgejo and GitLab workflows use their provider's release API, never a hard-coded GitHub endpoint for another host. Jenkins publishes to that same provider release API; storing artifacts only in Jenkins is not a release.
+
+| Provider | Release credential |
+|----------|--------------------|
+| GitHub Actions | `GITHUB_TOKEN` with `contents: write` only on the release job; add `id-token: write` and `attestations: write` only for GitHub artifact attestations |
+| Gitea Actions | Repository secret `GITEA_RELEASE_TOKEN`, limited to that repository and its minimum supported release-write permission; a built-in job token is acceptable only when the instance grants release API write access |
+| Forgejo Actions | Repository secret `FORGEJO_RELEASE_TOKEN`, limited to that repository and its minimum supported release-write permission; a built-in job token is acceptable only when the instance grants release API write access |
+| GitLab CI | `$CI_JOB_TOKEN` with the native `release:` keyword; direct Releases API calls use a project access token with `api` scope |
+| Jenkins | `JENKINS_RELEASE_CREDENTIAL_ID` selects a Secret-text credential named for the hosting provider (`github-release-token`, `gitea-release-token`, `forgejo-release-token` or `gitlab-release-token`), with only that provider's minimum release-write permission |
+
+No release credential grants write permission to pull-request jobs. Jenkins uses its provider credential only in the tag-gated Release stage and uploads the same assets as the provider-native workflow. Registry credentials are separate from release credentials. Attach provenance only when the CI identity can produce a verifiable provider-native or Sigstore attestation; use CI identity/OIDC permissions, never the release-upload token. If no supported attestation path exists, publish without claiming provenance.
 
 ---
 
