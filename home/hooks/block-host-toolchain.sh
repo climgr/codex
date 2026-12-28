@@ -41,10 +41,14 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2088,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202612131558-git"
+VERSION="202612281230-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -uo pipefail
 # - - - - - - - - - - - - - - - - - - - - - - - - -
+
+BLOCK_HOST_TOOLCHAIN_SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=home/hooks/spec-guard-paths.sh
+. "$BLOCK_HOST_TOOLCHAIN_SCRIPT_DIR/spec-guard-paths.sh"
 
 # __require_cmd <name> — bail with a clear error if a required tool is missing.
 # A broken hook must exit 0 (no-op) to avoid silently blocking every Bash call.
@@ -399,12 +403,11 @@ BLOCK_HOST_TOOLCHAIN_INPUT="$(cat)"
 BLOCK_HOST_TOOLCHAIN_FULL_CMD="$(printf '%s' "$BLOCK_HOST_TOOLCHAIN_INPUT" | __extract_command)"
 [[ -z "$BLOCK_HOST_TOOLCHAIN_FULL_CMD" ]] && exit 0
 
-# Resolve the project root from the tool_input cwd (fall back to $PWD), so
-# --name and the toolchain-image lookup use the git toplevel basename, never
-# a raw $PWD basename that changes with the invoking subdirectory.
+# Resolve the project root from the tool_input cwd without running VCS
+# commands in non-repository umbrella directories.
 BLOCK_HOST_TOOLCHAIN_CWD="$(printf '%s' "$BLOCK_HOST_TOOLCHAIN_INPUT" | __extract_cwd)"
 [[ -z "$BLOCK_HOST_TOOLCHAIN_CWD" ]] && BLOCK_HOST_TOOLCHAIN_CWD="$PWD"
-BLOCK_HOST_TOOLCHAIN_PROJECT_DIR="$(cd "$BLOCK_HOST_TOOLCHAIN_CWD" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null)"
+BLOCK_HOST_TOOLCHAIN_PROJECT_DIR="$(spec_guard_find_repo_root "$BLOCK_HOST_TOOLCHAIN_CWD" 2>/dev/null || true)"
 [[ -z "$BLOCK_HOST_TOOLCHAIN_PROJECT_DIR" ]] && BLOCK_HOST_TOOLCHAIN_PROJECT_DIR="$BLOCK_HOST_TOOLCHAIN_CWD"
 BLOCK_HOST_TOOLCHAIN_PROJECT_NAME="${BLOCK_HOST_TOOLCHAIN_PROJECT_DIR##*/}"
 

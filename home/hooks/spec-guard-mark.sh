@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202612131500-git
+##@Version           :  202612281108-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -13,16 +13,21 @@
 # @@Changelog        :  Record a sha256 of AI.md/SPEC.md alongside read markers; subagents require their own reads unless the session used the explicit guard bypass.
 # @@Changelog        :  realpath-normalise the recorded project path so it matches enforce-test-lint-gate.sh's realpath comparison under symlinked checkouts; accept the narrow SPEC_GUARD_ALLOW no-op command.
 # @@Changelog        :  20261129: Fall back to the hook process cwd when the payload omits cwd, so the SPEC_GUARD_ALLOW no-op can record its project marker.
+# @@Changelog        :  Use a parent organization/user AI.md marker for child repos and resolve repo paths without VCS commands.
 # @@Changelog        :  20261126: Treat AGENTS.override.md as meta, not as a spec-collection marker.
 # @@TODO             :
 # @@Other              :  Pairs with spec-guard.sh (checks this marker) and enforce-test-lint-gate.sh (reuses it for the spec-collection branch).
 # @@Resource         :  ~/.codex/memory/project_conventions.md
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC2034
-VERSION="202612131500-git"
+VERSION="202612281108-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 
 set -euo pipefail
+
+SPEC_GUARD_MARK_SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=home/hooks/spec-guard-paths.sh
+. "$SPEC_GUARD_MARK_SCRIPT_DIR/spec-guard-paths.sh"
 
 # Fail open when jq is missing — a broken hook must never block every Read call
 if ! command -v jq >/dev/null 2>&1; then
@@ -51,6 +56,8 @@ spec_guard_record_project() {
   local SPEC_GUARD_RECORD_SESSION_DIR="$SPEC_GUARD_RECORD_DIR"
   local SPEC_GUARD_RECORD_AGENT_ID="${2:-}"
   local SPEC_GUARD_RECORD_FINGERPRINT="${3:-0}"
+  local SPEC_GUARD_RECORD_SCOPE="${4:-$SPEC_GUARD_RECORD_PROJECT}"
+  local SPEC_GUARD_RECORD_MODE="${5:-project}"
   if [ -n "$SPEC_GUARD_RECORD_AGENT_ID" ]; then
     SPEC_GUARD_RECORD_DIR="$SPEC_GUARD_RECORD_DIR/agents/$SPEC_GUARD_RECORD_AGENT_ID"
   fi
@@ -59,32 +66,24 @@ spec_guard_record_project() {
   mkdir -p "$SPEC_GUARD_RECORD_DIR"
   chmod 700 "${TMPDIR:-/tmp}/codex-hooks" "$SPEC_GUARD_RECORD_BASE" "$SPEC_GUARD_RECORD_DIR" 2>/dev/null || true
   find "$SPEC_GUARD_RECORD_BASE" -mindepth 1 -maxdepth 1 -type d -mtime +1 -exec rm -rf -- {} + 2>/dev/null || true
-  grep -qxF -- "$SPEC_GUARD_RECORD_PROJECT" "$SPEC_GUARD_RECORD_MARKER" 2>/dev/null \
-    || printf '%s\n' "$SPEC_GUARD_RECORD_PROJECT" >>"$SPEC_GUARD_RECORD_MARKER"
+  grep -qxF -- "$SPEC_GUARD_RECORD_PROJECT" "$SPEC_GUARD_RECORD_MARKER" 2>/dev/null ||
+    printf '%s\n' "$SPEC_GUARD_RECORD_PROJECT" >>"$SPEC_GUARD_RECORD_MARKER"
 
   if [ "$SPEC_GUARD_RECORD_FINGERPRINT" = "1" ]; then
-    if [ -z "$SPEC_GUARD_RECORD_AGENT_ID" ] \
-      && grep -qxF -- "$SPEC_GUARD_RECORD_PROJECT" "$SPEC_GUARD_RECORD_SESSION_DIR/bypass" 2>/dev/null; then
+    if [ -z "$SPEC_GUARD_RECORD_AGENT_ID" ] &&
+      grep -qxF -- "$SPEC_GUARD_RECORD_PROJECT" "$SPEC_GUARD_RECORD_SESSION_DIR/bypass" 2>/dev/null; then
       awk -v p="$SPEC_GUARD_RECORD_PROJECT" '$0 != p' "$SPEC_GUARD_RECORD_SESSION_DIR/bypass" \
-        >"$SPEC_GUARD_RECORD_SESSION_DIR/bypass.tmp" \
-        && mv -f -- "$SPEC_GUARD_RECORD_SESSION_DIR/bypass.tmp" "$SPEC_GUARD_RECORD_SESSION_DIR/bypass"
+        >"$SPEC_GUARD_RECORD_SESSION_DIR/bypass.tmp" &&
+        mv -f -- "$SPEC_GUARD_RECORD_SESSION_DIR/bypass.tmp" "$SPEC_GUARD_RECORD_SESSION_DIR/bypass"
     fi
   else
-    grep -qxF -- "$SPEC_GUARD_RECORD_PROJECT" "$SPEC_GUARD_RECORD_SESSION_DIR/bypass" 2>/dev/null \
-      || printf '%s\n' "$SPEC_GUARD_RECORD_PROJECT" >>"$SPEC_GUARD_RECORD_SESSION_DIR/bypass"
+    grep -qxF -- "$SPEC_GUARD_RECORD_PROJECT" "$SPEC_GUARD_RECORD_SESSION_DIR/bypass" 2>/dev/null ||
+      printf '%s\n' "$SPEC_GUARD_RECORD_PROJECT" >>"$SPEC_GUARD_RECORD_SESSION_DIR/bypass"
   fi
 
-  if [ "$SPEC_GUARD_RECORD_FINGERPRINT" = "1" ] \
-    && command -v sha256sum >/dev/null 2>&1 \
-    && { [ -f "$SPEC_GUARD_RECORD_PROJECT/AI.md" ] || [ -f "$SPEC_GUARD_RECORD_PROJECT/SPEC.md" ]; }; then
-    local -a SPEC_GUARD_RECORD_SPECS=()
-    local SPEC_GUARD_RECORD_SPEC SPEC_GUARD_RECORD_HASH SPEC_GUARD_RECORD_FP
-    for SPEC_GUARD_RECORD_SPEC in AI.md SPEC.md; do
-      if [ -f "$SPEC_GUARD_RECORD_PROJECT/$SPEC_GUARD_RECORD_SPEC" ]; then
-        SPEC_GUARD_RECORD_SPECS+=("$SPEC_GUARD_RECORD_PROJECT/$SPEC_GUARD_RECORD_SPEC")
-      fi
-    done
-    SPEC_GUARD_RECORD_HASH=$(cat -- "${SPEC_GUARD_RECORD_SPECS[@]}" 2>/dev/null | sha256sum | cut -d' ' -f1) || SPEC_GUARD_RECORD_HASH=""
+  if [ "$SPEC_GUARD_RECORD_FINGERPRINT" = "1" ] && command -v sha256sum >/dev/null 2>&1; then
+    local SPEC_GUARD_RECORD_HASH SPEC_GUARD_RECORD_FP
+    SPEC_GUARD_RECORD_HASH=$(spec_guard_fingerprint "$SPEC_GUARD_RECORD_SCOPE" "$SPEC_GUARD_RECORD_MODE") || SPEC_GUARD_RECORD_HASH=""
     if [ -n "$SPEC_GUARD_RECORD_HASH" ]; then
       SPEC_GUARD_RECORD_FP="$SPEC_GUARD_RECORD_DIR/fp"
       {
@@ -113,8 +112,8 @@ if [ "$SPEC_GUARD_MARK_TOOL_NAME" = "Bash" ]; then
 
   for SPEC_GUARD_MARK_TARGET in "${SPEC_GUARD_MARK_TARGETS[@]}"; do
     [ -n "$SPEC_GUARD_MARK_TARGET" ] || continue
-    SPEC_GUARD_MARK_PROJECT=$(git -C "$SPEC_GUARD_MARK_TARGET" rev-parse --show-toplevel 2>/dev/null) \
-      || SPEC_GUARD_MARK_PROJECT="$SPEC_GUARD_MARK_TARGET"
+    SPEC_GUARD_MARK_PROJECT=$(spec_guard_find_repo_root "$SPEC_GUARD_MARK_TARGET") ||
+      SPEC_GUARD_MARK_PROJECT="$SPEC_GUARD_MARK_TARGET"
     SPEC_GUARD_MARK_PROJECT=$(realpath -- "$SPEC_GUARD_MARK_PROJECT" 2>/dev/null) || :
     [ -n "$SPEC_GUARD_MARK_PROJECT" ] && spec_guard_record_project "$SPEC_GUARD_MARK_PROJECT"
   done
@@ -127,8 +126,24 @@ SPEC_GUARD_MARK_FILE_PATH=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.
 SPEC_GUARD_MARK_BASENAME="${SPEC_GUARD_MARK_FILE_PATH##*/}"
 SPEC_GUARD_MARK_DIRNAME="${SPEC_GUARD_MARK_FILE_PATH%/*}"
 
-SPEC_GUARD_MARK_PROJECT=$(git -C "$SPEC_GUARD_MARK_DIRNAME" rev-parse --show-toplevel 2>/dev/null) \
-  || SPEC_GUARD_MARK_PROJECT="$SPEC_GUARD_MARK_DIRNAME"
+SPEC_GUARD_MARK_PROJECT=$(spec_guard_find_repo_root "$SPEC_GUARD_MARK_DIRNAME") || :
+if [ -z "$SPEC_GUARD_MARK_PROJECT" ]; then
+  if [ "$SPEC_GUARD_MARK_BASENAME" = "AI.md" ]; then
+    SPEC_GUARD_MARK_SCOPE="$SPEC_GUARD_MARK_DIRNAME"
+    if [ "${SPEC_GUARD_MARK_SCOPE##*/}" = ".github" ]; then
+      SPEC_GUARD_MARK_SCOPE="${SPEC_GUARD_MARK_SCOPE%/*}"
+    fi
+    SPEC_GUARD_MARK_SCOPE=$(realpath -- "$SPEC_GUARD_MARK_SCOPE" 2>/dev/null) || exit 0
+    spec_guard_ai_file "$SPEC_GUARD_MARK_SCOPE" >/dev/null || exit 0
+    spec_guard_record_project "$SPEC_GUARD_MARK_SCOPE" "$SPEC_GUARD_MARK_AGENT_ID" 1 "$SPEC_GUARD_MARK_SCOPE" umbrella
+  fi
+  exit 0
+fi
+
+# Child AI.md/SPEC.md reads do not satisfy a parent umbrella's required read.
+if spec_guard_find_parent_umbrella "$SPEC_GUARD_MARK_PROJECT" >/dev/null 2>&1; then
+  exit 0
+fi
 # Symlink-normalise so the line matches what enforce-test-lint-gate.sh compares
 # against (os.path.realpath of the gitcommit --dir target), exactly.
 SPEC_GUARD_MARK_PROJECT=$(realpath -- "$SPEC_GUARD_MARK_PROJECT" 2>/dev/null) || :
@@ -175,6 +190,6 @@ case "$SPEC_GUARD_MARK_BASENAME" in
   *) exit 0 ;;
 esac
 
-spec_guard_record_project "$SPEC_GUARD_MARK_PROJECT" "$SPEC_GUARD_MARK_AGENT_ID" 1
+spec_guard_record_project "$SPEC_GUARD_MARK_PROJECT" "$SPEC_GUARD_MARK_AGENT_ID" 1 "$SPEC_GUARD_MARK_PROJECT" project
 
 exit 0

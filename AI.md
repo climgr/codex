@@ -7,7 +7,7 @@ This repository is the source for user-level Codex configuration and skills. `in
 - `home/AGENTS.md` — global Codex instructions installed to `~/.codex/AGENTS.md`.
 - `home/config.toml` — user-level Codex defaults.
 - `home/rules/*.rules` — user-level Codex command execution policies.
-- `home/hooks.json` and `home/hooks/` — Codex lifecycle configuration and hook scripts, including vendor-aware attribution scanning for file-write and Bash content hooks.
+- `home/hooks.json` and `home/hooks/` — Codex lifecycle configuration and hook scripts, including vendor-aware attribution scanning and umbrella AI.md spec-read enforcement for child repositories.
 - `home/agents/*.toml` — custom Codex agent definitions.
 - `home/skills/*/SKILL.md` — Codex skills installed to `$HOME/.agents/skills/`.
 - `home/skills/asset-creation/references/casjays-image-spec.md` — authoritative CasjaysDev Brand Identity & Artwork Generation Standard v3 used by the asset-creation skill.

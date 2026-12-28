@@ -23,9 +23,13 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202611240001-git"
+VERSION="202612281230-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -uo pipefail
+
+CODEX_GATE_SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=home/hooks/spec-guard-paths.sh
+. "$CODEX_GATE_SCRIPT_DIR/spec-guard-paths.sh"
 
 if [ "$#" -lt 3 ]; then
   printf 'Gate setup mismatch: choose test, lint, or both, then provide a command after --.\n' >&2
@@ -216,7 +220,7 @@ if [ "$CODEX_GATE_STATUS" -eq 0 ]; then
       printf 'Unable to record the completed test/lint gate marker.\n' >&2
       CODEX_GATE_STATUS=1
     else
-      CODEX_GATE_PROJECT=$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$PWD")
+      CODEX_GATE_PROJECT=$(spec_guard_find_repo_root "$PWD" 2>/dev/null || printf '%s' "$PWD")
       CODEX_GATE_PROJECT=$(realpath -- "$CODEX_GATE_PROJECT" 2>/dev/null || printf '%s' "$CODEX_GATE_PROJECT")
       CODEX_GATE_MARKER_DIR="${TMPDIR:-/tmp}/codex-hooks/test-lint-guard/$CODEX_GATE_SESSION_ID"
       if { [ "$CODEX_GATE_KIND" = "test" ] || [ "$CODEX_GATE_KIND" = "both" ]; } \

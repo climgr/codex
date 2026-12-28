@@ -25,9 +25,13 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202612141939-git"
+VERSION="202612281230-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -euo pipefail
+
+TEST_LINT_MARK_SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=home/hooks/spec-guard-paths.sh
+. "$TEST_LINT_MARK_SCRIPT_DIR/spec-guard-paths.sh"
 
 # Fail open when jq is missing — a broken hook must never crash the tool run
 if ! command -v jq >/dev/null 2>&1; then
@@ -202,8 +206,8 @@ __test_lint_mark_matches "$TEST_LINT_MARK_LINT_RE" "$TEST_LINT_MARK_CMD" \
 
 [ "$TEST_LINT_MARK_IS_TEST" = "1" ] || [ "$TEST_LINT_MARK_IS_BASHN" = "1" ] || [ "$TEST_LINT_MARK_IS_LINT" = "1" ] || exit 0
 
-TEST_LINT_MARK_PROJECT=$(git -C "${TEST_LINT_MARK_CWD:-.}" rev-parse --show-toplevel 2>/dev/null) \
-  || TEST_LINT_MARK_PROJECT="$TEST_LINT_MARK_CWD"
+TEST_LINT_MARK_PROJECT=$(spec_guard_find_repo_root "${TEST_LINT_MARK_CWD:-.}" 2>/dev/null) \
+  || TEST_LINT_MARK_PROJECT="${TEST_LINT_MARK_CWD:-.}"
 [ -z "$TEST_LINT_MARK_PROJECT" ] && exit 0
 # Normalize the same way enforce-test-lint-gate.sh's reader normalizes its
 # --dir lookup key (Python os.path.realpath) — without this, a marker

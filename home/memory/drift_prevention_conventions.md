@@ -53,6 +53,22 @@ moments; edits to `AI.md`, `IDEA.md`, or `SPEC.md` are detected from disk at the
 next check. Do not answer from a stale copy or wait for the user to mention an
 update.
 
+## Organization/user umbrella AI.md and spec-read hooks
+
+For a child repository directly under a non-repository organization/user
+directory with `AI.md` or `.github/AI.md`, the parent umbrella `AI.md` is the
+spec-guard's required read for edits in that child repository. The hook tracks
+the umbrella file's fingerprint; a child repository's own `AI.md` or `SPEC.md`
+does not need to be read just to satisfy the hook. Read child instructions when
+the task depends on their project-specific details or the user directs it.
+The exception applies only to spec-read enforcement; other project rules,
+VCS restrictions, test/lint and safety gates, and commit-message formatting
+remain active. Subagents still need their own umbrella read marker, and
+compaction clears the marker so the umbrella file must be re-read.
+
+These hooks resolve repository roots by checking `.git` paths and never run
+VCS commands in a non-repository organization/user directory.
+
 Agents the assistant launches work from current files, not a summary. Name the
 applicable files and sections in the prompt, tell the agent to read them from
 disk, and do not paraphrase the rules in place of the source. The agent checks

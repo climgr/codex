@@ -284,6 +284,20 @@ def marked(marker_file, project):
         return False
 
 
+def marked_with_umbrella(marker_file, project):
+    if marked(marker_file, project):
+        return True
+    parent = os.path.dirname(project.rstrip(os.sep))
+    if not parent or os.path.lexists(os.path.join(parent, ".git")):
+        return False
+    if not (
+        os.path.isfile(os.path.join(parent, ".github", "AI.md"))
+        or os.path.isfile(os.path.join(parent, "AI.md"))
+    ):
+        return False
+    return marked(marker_file, parent)
+
+
 # PostToolUse can see only the command result returned for its tool call. The
 # runner records success after its child exits so commands returned as session
 # IDs can still satisfy the gate; the sentinel path remains a fast-result fallback.
@@ -369,9 +383,10 @@ for target in targets:
     if is_spec_collection(project):
         if not has_readable_spec(project):
             continue
-        if not marked(spec_guard_marker, project):
+        if not marked_with_umbrella(spec_guard_marker, project):
             blocked.append(
-                f"{project}: spec-collection project — AI.md/SPEC.md (or, for a template repo with "
+                f"{project}: spec-collection project — AI.md/SPEC.md (or its parent organization/user "
+                f"umbrella AI.md, or, for a template repo with "
                 f"neither, its root-level *.md spec file) has not been re-read this session "
                 f"(AGENTS.md's substitute for a test runner here). The test/lint gate wrapper "
                 f"does not record this marker. Read the project spec; if the user explicitly "

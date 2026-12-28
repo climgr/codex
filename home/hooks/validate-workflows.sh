@@ -15,9 +15,9 @@
 # @@Other            :  Exit 0 = allow, exit 2 = block; pretool-hook-result.py returns the reason as a structured denial.
 # @@Resource         :
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
+# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202611260001-git"
+VERSION="202612281230-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -euo pipefail
 
@@ -58,6 +58,7 @@ printf '%s' "$CMD" | grep -qE -- '^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space
 PROJECT_DIR="$(printf '%s' "$CMD" | grep -oE -- '--dir(=|[[:space:]]+)[^[:space:]]+' | head -n1 | sed -E 's/^--dir(=|[[:space:]]+)//' || true)"
 [ -z "$PROJECT_DIR" ] && exit 0
 [ -d "$PROJECT_DIR" ] || exit 0
+[ -e "$PROJECT_DIR/.git" ] || exit 0
 
 # Check if any .github/workflows/ YAML files are staged
 ALL_STAGED_WORKFLOWS="$(git -C "$PROJECT_DIR" diff --cached --name-only 2>/dev/null | grep -E -- '^\.(github|gitea|forgejo)/workflows/.*\.ya?ml$' || true)"
