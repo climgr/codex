@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202612272141-git
+##@Version           :  202612290129-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -11,6 +11,7 @@
 # @@File             :  no-ai-attribution.sh
 # @@Description      :  Codex PreToolUse hook - block AI attribution phrases in written content
 # @@Changelog        :  Streams the content through one sed+grep pass instead of per line, and writes the BLOCKED reason to both streams.
+# @@Changelog        :  Resolve vendor exemptions from the canonical target path so relative and absolute tool paths match.
 # @@TODO             :  See project issues
 # @@Other            :  Fires on Write and Edit tool use; blocks attribution trailers/comments only
 # @@Resource         :  Codex lifecycle hooks
@@ -20,7 +21,7 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202612272141-git"
+VERSION="202612290129-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -uo pipefail
 # - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -88,7 +89,7 @@ try:
     tool_input = d.get("tool_input", {})
     path = tool_input.get("file_path", "")
     cwd = d.get("cwd") or os.getcwd()
-    absolute = os.path.abspath(os.path.join(cwd, path))
+    absolute = os.path.realpath(os.path.join(cwd, path))
     parts = absolute.replace("\\", "/").split("/")
     for index in range(len(parts) - 1):
         if parts[index:index + 2] == ["src", "vendor"]:

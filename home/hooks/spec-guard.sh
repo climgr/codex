@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202612281108-git
+##@Version           :  202612290129-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -14,12 +14,13 @@
 # @@Changelog        :  20261126: Exempt AGENTS.override.md as a local instruction file.
 # @@Changelog        :  Wrapped two long BLOCKED message strings onto multiple lines to fix line-length violations.
 # @@Changelog        :  Accept a parent organization/user AI.md for child-repo spec reads without running VCS commands in umbrella directories.
+# @@Changelog        :  Resolve relative edit paths against the tool payload cwd before finding their project scope.
 # @@TODO             :
 # @@Other            :  Gates only repos with AI.md/SPEC.md; project instruction files are optional; exempt: meta/spec, README/LICENSE, COMMIT_MESS, env, .no_push.
 # @@Resource         :  ~/.codex/memory/project_conventions.md
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC2034
-VERSION="202612281108-git"
+VERSION="202612290129-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 
 set -euo pipefail
@@ -48,6 +49,12 @@ SPEC_GUARD_SESSION_ID=$(printf '%s' "$SPEC_GUARD_INPUT" | jq -r '.session_id // 
 SPEC_GUARD_AGENT_ID=$(printf '%s' "$SPEC_GUARD_INPUT" | jq -r 'try (.agent_id) catch "" // ""' | tr -c 'A-Za-z0-9_\n-' '_')
 [ -z "$SPEC_GUARD_FILE_PATH" ] && exit 0
 [ -z "$SPEC_GUARD_SESSION_ID" ] && exit 0
+SPEC_GUARD_CWD=$(printf '%s' "$SPEC_GUARD_INPUT" | jq -r 'try (.cwd) catch "" // ""')
+[ -n "$SPEC_GUARD_CWD" ] || SPEC_GUARD_CWD="$PWD"
+if [[ "$SPEC_GUARD_FILE_PATH" != /* ]]; then
+  SPEC_GUARD_CWD=$(realpath -- "$SPEC_GUARD_CWD" 2>/dev/null) || exit 0
+  SPEC_GUARD_FILE_PATH="$SPEC_GUARD_CWD/$SPEC_GUARD_FILE_PATH"
+fi
 
 # Exempt meta/spec and instruction files — these are pre-approved to edit without
 # having read AI.md first (editing the governing documents is not implementation).

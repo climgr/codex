@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202612281108-git
+##@Version           :  202612290129-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -14,13 +14,14 @@
 # @@Changelog        :  realpath-normalise the recorded project path so it matches enforce-test-lint-gate.sh's realpath comparison under symlinked checkouts; accept the narrow SPEC_GUARD_ALLOW no-op command.
 # @@Changelog        :  20261129: Fall back to the hook process cwd when the payload omits cwd, so the SPEC_GUARD_ALLOW no-op can record its project marker.
 # @@Changelog        :  Use a parent organization/user AI.md marker for child repos and resolve repo paths without VCS commands.
+# @@Changelog        :  Require the selected umbrella AI.md path and root-level project spec path to match the file actually read.
 # @@Changelog        :  20261126: Treat AGENTS.override.md as meta, not as a spec-collection marker.
 # @@TODO             :
 # @@Other              :  Pairs with spec-guard.sh (checks this marker) and enforce-test-lint-gate.sh (reuses it for the spec-collection branch).
 # @@Resource         :  ~/.codex/memory/project_conventions.md
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC2034
-VERSION="202612281108-git"
+VERSION="202612290129-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 
 set -euo pipefail
@@ -122,6 +123,12 @@ fi
 
 SPEC_GUARD_MARK_FILE_PATH=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.tool_input.file_path) catch "" // ""')
 [ -z "$SPEC_GUARD_MARK_FILE_PATH" ] && exit 0
+SPEC_GUARD_MARK_CWD=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.cwd) catch "" // ""')
+[ -n "$SPEC_GUARD_MARK_CWD" ] || SPEC_GUARD_MARK_CWD="$PWD"
+if [[ "$SPEC_GUARD_MARK_FILE_PATH" != /* ]]; then
+  SPEC_GUARD_MARK_CWD=$(realpath -- "$SPEC_GUARD_MARK_CWD" 2>/dev/null) || exit 0
+  SPEC_GUARD_MARK_FILE_PATH="$SPEC_GUARD_MARK_CWD/$SPEC_GUARD_MARK_FILE_PATH"
+fi
 
 SPEC_GUARD_MARK_BASENAME="${SPEC_GUARD_MARK_FILE_PATH##*/}"
 SPEC_GUARD_MARK_DIRNAME="${SPEC_GUARD_MARK_FILE_PATH%/*}"
@@ -134,7 +141,10 @@ if [ -z "$SPEC_GUARD_MARK_PROJECT" ]; then
       SPEC_GUARD_MARK_SCOPE="${SPEC_GUARD_MARK_SCOPE%/*}"
     fi
     SPEC_GUARD_MARK_SCOPE=$(realpath -- "$SPEC_GUARD_MARK_SCOPE" 2>/dev/null) || exit 0
-    spec_guard_ai_file "$SPEC_GUARD_MARK_SCOPE" >/dev/null || exit 0
+    SPEC_GUARD_MARK_EXPECTED=$(spec_guard_ai_file "$SPEC_GUARD_MARK_SCOPE") || exit 0
+    SPEC_GUARD_MARK_EXPECTED=$(realpath -- "$SPEC_GUARD_MARK_EXPECTED" 2>/dev/null) || exit 0
+    SPEC_GUARD_MARK_FILE_PATH=$(realpath -- "$SPEC_GUARD_MARK_FILE_PATH" 2>/dev/null) || exit 0
+    [ "$SPEC_GUARD_MARK_EXPECTED" = "$SPEC_GUARD_MARK_FILE_PATH" ] || exit 0
     spec_guard_record_project "$SPEC_GUARD_MARK_SCOPE" "$SPEC_GUARD_MARK_AGENT_ID" 1 "$SPEC_GUARD_MARK_SCOPE" umbrella
   fi
   exit 0
@@ -148,6 +158,8 @@ fi
 # against (os.path.realpath of the gitcommit --dir target), exactly.
 SPEC_GUARD_MARK_PROJECT=$(realpath -- "$SPEC_GUARD_MARK_PROJECT" 2>/dev/null) || :
 [ -z "$SPEC_GUARD_MARK_PROJECT" ] && exit 0
+SPEC_GUARD_MARK_DIRNAME=$(realpath -- "$SPEC_GUARD_MARK_DIRNAME" 2>/dev/null) || :
+[ "$SPEC_GUARD_MARK_DIRNAME" = "$SPEC_GUARD_MARK_PROJECT" ] || exit 0
 
 # Mark on AI.md or SPEC.md directly - the two files spec-guard.sh gates on.
 # Template-repo fallback: a project with neither AI.md nor SPEC.md at its root

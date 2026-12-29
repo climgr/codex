@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202612151730-git
+##@Version           :  202612290129-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -11,13 +11,14 @@
 # @@File             :  no-forbidden-files.sh
 # @@Description      :  PreToolUse hook: confirm before writing normally-forbidden files
 # @@Changelog        :  src/server/static/vendor/** is allowed for third-party web assets; only other language-dependency vendor/ directories stay forbidden. Earlier: Decode the stdin payload file as UTF-8 with replacement and fail open on any parse exception (not only JSONDecodeError) — a non-UTF-8 byte previously raised UnicodeDecodeError and surfaced as a hook error. Parse with strict=False like every other hook so raw control characters inside content strings never abort the scan.
+# @@Changelog        :  Resolve target paths against payload cwd and find repository roots from .git markers without running VCS commands.
 # @@TODO             :  Better docs
 # @@Other            :
 # @@Resource         :  home/memory/project_files.md
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202612151730-git"
+VERSION="202612290129-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -euo pipefail
 
@@ -88,10 +89,11 @@ else:
 if not file_path:
     sys.exit(0)
 
-resolved_path = os.path.normcase(
-    os.path.realpath(os.path.join(payload.get("cwd", os.getcwd()), file_path))
-    if not os.path.isabs(file_path) else os.path.realpath(file_path)
+hook_cwd = payload.get("cwd") or os.getcwd()
+resolved_file_path = os.path.realpath(
+    file_path if os.path.isabs(file_path) else os.path.join(hook_cwd, file_path)
 )
+resolved_path = os.path.normcase(resolved_file_path)
 protected_roots = (
     "/bin", "/sbin", "/usr/bin", "/usr/sbin", "/lib", "/lib64",
     "/usr/lib", "/usr/lib64", "/usr/libexec", "/boot",
@@ -107,31 +109,28 @@ if any(
     )
     sys.exit(2)
 
-basename = os.path.basename(file_path)
-norm_path = file_path.replace("\\", "/")
+basename = os.path.basename(resolved_file_path)
+norm_path = resolved_file_path.replace("\\", "/")
 
 # Root-only forbidden directories must be scoped to the target file's OWN
 # git repo root, never the session's process cwd — payload["cwd"] can be a
 # parent directory (e.g. a manager repo cwd'd one level above the project),
 # which can make the target repo root look like its own forbidden root-level
-# config/ directory. Resolve via `git -C <file_dir> rev-parse --show-toplevel`
-# first; fall back to payload["cwd"] only when the file isn't inside a git
-# repo (e.g. a not-yet-initialized project).
-import subprocess
+# config/ directory. Walk parent paths for a `.git` entry without invoking
+# Git, then fall back to payload["cwd"] only when the target is not in a repo.
+file_dir = os.path.dirname(resolved_file_path) or os.sep
+repo_root = None
+while True:
+    if os.path.lexists(os.path.join(file_dir, ".git")):
+        repo_root = file_dir
+        break
+    parent = os.path.dirname(file_dir)
+    if parent == file_dir:
+        break
+    file_dir = parent
 
-file_dir = os.path.dirname(file_path) or "."
-repo_root = ""
-try:
-    result = subprocess.run(
-        ["git", "-C", file_dir, "rev-parse", "--show-toplevel"],
-        capture_output=True, text=True, timeout=5,
-    )
-    if result.returncode == 0:
-        repo_root = result.stdout.strip()
-except Exception:
-    repo_root = ""
-
-hook_cwd = (repo_root or payload.get("cwd", "")).replace("\\", "/").rstrip("/")
+hook_cwd = (repo_root or os.path.realpath(payload.get("cwd") or os.getcwd()))
+hook_cwd = hook_cwd.replace("\\", "/").rstrip("/")
 root_rel_path = None
 if hook_cwd and norm_path.startswith(hook_cwd + "/"):
     root_rel_path = norm_path[len(hook_cwd) + 1:]

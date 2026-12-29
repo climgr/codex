@@ -4,6 +4,7 @@
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -38,51 +39,22 @@ if not isinstance(cwd, str):
 cwd = os.path.realpath(cwd)
 
 
-def find_repo_root(path):
-    current = os.path.realpath(path)
-    if not os.path.isdir(current):
-        current = os.path.dirname(current)
-    while True:
-        if os.path.lexists(os.path.join(current, ".git")):
-            return current
-        parent = os.path.dirname(current)
-        if parent == current:
-            return None
-        current = parent
-
-
-project = find_repo_root(cwd)
-umbrella_paths = set()
-if project:
-    parent = os.path.dirname(project)
-    if parent != project and not os.path.lexists(os.path.join(parent, ".git")):
-        for relative in ("AI.md", os.path.join(".github", "AI.md")):
-            path = os.path.realpath(os.path.join(parent, relative))
-            if os.path.isfile(path):
-                umbrella_paths.add(path)
-else:
-    for relative in ("AI.md", os.path.join(".github", "AI.md")):
-        path = os.path.realpath(os.path.join(cwd, relative))
-        if os.path.isfile(path):
-            umbrella_paths.add(path)
-
-spec_paths = set()
-if project:
-    spec_paths = {
-        os.path.realpath(os.path.join(project, name)) for name in ("AI.md", "SPEC.md")
-    }
 read_paths = set()
 if is_bash:
-    candidates = spec_paths | umbrella_paths
-    if re.search(r"(?:^|[/\s\"'])(?:AI\.md|SPEC\.md)(?:$|[\s'\";|&])", command):
-        for path in candidates:
-            if os.path.isfile(path) and re.search(
-                r"(?:^|[/\s\"'])"
-                + re.escape(os.path.basename(path))
-                + r"(?:$|[\s'\";|&])",
-                command,
-            ):
-                read_paths.add(path)
+    try:
+        tokens = shlex.split(command, comments=True)
+    except ValueError:
+        tokens = []
+    for token in tokens:
+        candidate = token.rsplit("=", 1)[-1].lstrip("<>")
+        candidate = os.path.expandvars(os.path.expanduser(candidate))
+        if not candidate.lower().endswith(".md"):
+            continue
+        resolved = os.path.realpath(
+            candidate if os.path.isabs(candidate) else os.path.join(cwd, candidate)
+        )
+        if os.path.isfile(resolved):
+            read_paths.add(resolved)
 else:
     for key in ("file_path", "filePath", "filepath", "path", "paths", "files"):
         value = tool_input.get(key)
@@ -92,14 +64,7 @@ else:
                 resolved = os.path.realpath(
                     path if os.path.isabs(path) else os.path.join(cwd, path)
                 )
-                is_root_markdown = bool(
-                    project
-                    and os.path.dirname(resolved) == project
-                    and os.path.basename(resolved).endswith(".md")
-                )
-                if os.path.isfile(resolved) and (
-                    resolved in spec_paths or resolved in umbrella_paths or is_root_markdown
-                ):
+                if os.path.isfile(resolved):
                     read_paths.add(resolved)
 
 for path in read_paths:

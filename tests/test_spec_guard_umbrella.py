@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -37,11 +38,11 @@ def run_read_marker(payload, temp_root):
     )
 
 
-def run_apply_patch(payload, temp_root):
+def run_apply_patch(payload, temp_root, file_path="src/new_module.py"):
     environment = os.environ.copy()
     environment["TMPDIR"] = str(temp_root)
     patch = (
-        "*** Begin Patch\n*** Add File: src/new_module.py\n"
+        f"*** Begin Patch\n*** Add File: {file_path}\n"
         "+value = 1\n*** End Patch"
     )
     apply_payload = {
@@ -127,25 +128,171 @@ class UmbrellaSpecGuardTests(unittest.TestCase):
         self.assertIn("changed on disk since it was read", stale.stdout)
 
     def test_github_umbrella_path_is_supported(self):
-        (self.umbrella / "AI.md").unlink()
         (self.umbrella / ".github").mkdir()
         ai_file = self.umbrella / ".github/AI.md"
         ai_file.write_text("# GitHub umbrella rules\n", encoding="utf-8")
+        unrelated = self.temp_root / "unrelated"
+        unrelated.mkdir()
+        (unrelated / ".git").mkdir()
 
-        umbrella_payload = self.payload("Read", ai_file)
-        umbrella_payload["cwd"] = str(self.child)
+        root_payload = self.payload("Read", self.umbrella / "AI.md")
+        root_payload["cwd"] = str(unrelated)
+        root_read = run_read_marker(root_payload, self.temp_root)
+        self.assertEqual(root_read.returncode, 0, root_read.stderr)
+        blocked_payload = self.payload("Write", self.edit_path)
+        blocked_payload["cwd"] = str(self.child)
+        blocked = run_hook("spec-guard.sh", blocked_payload, self.temp_root)
+        self.assertEqual(blocked.returncode, 2, blocked.stderr)
+
+        umbrella_payload = self.payload("Read", os.path.relpath(ai_file, unrelated))
+        umbrella_payload["cwd"] = str(unrelated)
         marked = run_read_marker(
             umbrella_payload,
             self.temp_root,
         )
         self.assertEqual(marked.returncode, 0, marked.stderr)
-        allowed = run_hook(
-            "spec-guard.sh", self.payload("Write", self.edit_path), self.temp_root
+        edit_payload = self.payload("Write", self.edit_path)
+        edit_payload["cwd"] = str(self.child)
+        allowed = run_apply_patch(
+            edit_payload,
+            self.temp_root,
         )
         self.assertEqual(allowed.returncode, 0, allowed.stderr)
 
+    def test_project_spec_read_is_resolved_from_its_path(self):
+        standalone = self.temp_root / "standalone"
+        standalone.mkdir()
+        (standalone / ".git").mkdir()
+        (standalone / "AI.md").write_text("# Project rules\n", encoding="utf-8")
+        unrelated = self.temp_root / "unrelated"
+        unrelated.mkdir()
+        (unrelated / ".git").mkdir()
+
+        read_payload = self.payload("Read", os.path.relpath(standalone / "AI.md", unrelated))
+        read_payload["cwd"] = str(unrelated)
+        marked = run_read_marker(read_payload, self.temp_root)
+        self.assertEqual(marked.returncode, 0, marked.stderr)
+
+        edit_payload = self.payload("Write", standalone / "src/module.py")
+        edit_payload["cwd"] = str(standalone)
+        allowed = run_apply_patch(
+            edit_payload, self.temp_root, str(standalone / "src/new_module.py")
+        )
+        self.assertEqual(allowed.returncode, 0, allowed.stderr)
+
+    def test_bash_display_of_spec_outside_cwd_records_its_scope(self):
+        standalone = self.temp_root / "standalone"
+        standalone.mkdir()
+        (standalone / ".git").mkdir()
+        (standalone / "AI.md").write_text("# Project rules\n", encoding="utf-8")
+        unrelated = self.temp_root / "unrelated"
+        unrelated.mkdir()
+        (unrelated / ".git").mkdir()
+
+        read_payload = {
+            "tool_name": "Bash",
+            "session_id": self.session,
+            "cwd": str(unrelated),
+            "tool_input": {
+                "command": f"sed -n '1,12p' {os.path.relpath(standalone / 'AI.md', unrelated)}"
+            },
+        }
+        marked = run_read_marker(read_payload, self.temp_root)
+        self.assertEqual(marked.returncode, 0, marked.stderr)
+
+        edit_payload = self.payload("Write", standalone / "src/module.py")
+        edit_payload["cwd"] = str(standalone)
+        allowed = run_apply_patch(edit_payload, self.temp_root)
+        self.assertEqual(allowed.returncode, 0, allowed.stderr)
+
+    def test_spec_guard_resolves_relative_write_from_payload_cwd(self):
+        standalone = self.temp_root / "standalone"
+        standalone.mkdir()
+        (standalone / ".git").mkdir()
+        (standalone / "AI.md").write_text("# Project rules\n", encoding="utf-8")
+        edit_payload = self.payload("Write", "src/module.py")
+        edit_payload["cwd"] = str(standalone)
+
+        blocked = run_hook("spec-guard.sh", edit_payload, self.temp_root)
+        self.assertEqual(blocked.returncode, 2, blocked.stderr)
+        self.assertIn("this project's AI.md/SPEC.md", blocked.stdout)
+
+    def test_post_tool_read_and_bash_markers_are_wired(self):
+        hooks = json.loads((PROJECT_DIR / "home/hooks.json").read_text(encoding="utf-8"))
+        post_tool = hooks["hooks"]["PostToolUse"]
+        read_hook = next(
+            item for item in post_tool if re.search(item["matcher"], "Read")
+        )
+        self.assertTrue(
+            any("codex-read-mark.py" in hook["command"] for hook in read_hook["hooks"])
+        )
+        for tool_name in ("Read", "Bash"):
+            configured = next(
+                item for item in post_tool if re.search(item["matcher"], tool_name)
+            )
+            self.assertTrue(
+                any("codex-read-mark.py" in hook["command"] for hook in configured["hooks"])
+            )
+
+    def test_commit_gate_accepts_the_same_umbrella_marker(self):
+        umbrella = self.temp_root / "commit-org"
+        project = umbrella / "template"
+        project.mkdir(parents=True)
+        (project / ".git").mkdir()
+        (project / "AI.md").write_text("# Template rules\n", encoding="utf-8")
+        (umbrella / ".github").mkdir()
+        umbrella_ai = umbrella / ".github/AI.md"
+        umbrella_ai.write_text("# Organization rules\n", encoding="utf-8")
+        unrelated = self.temp_root / "unrelated"
+        unrelated.mkdir()
+        (unrelated / ".git").mkdir()
+        commit_payload = {
+            "tool_name": "Bash",
+            "session_id": self.session,
+            "cwd": str(unrelated),
+            "tool_input": {"command": f"gitcommit --dir {project} all"},
+        }
+
+        blocked = run_hook("enforce-test-lint-gate.sh", commit_payload, self.temp_root)
+        self.assertEqual(blocked.returncode, 2, blocked.stderr)
+
+        read_payload = self.payload("Read", os.path.relpath(umbrella_ai, unrelated))
+        read_payload["cwd"] = str(unrelated)
+        marked = run_read_marker(read_payload, self.temp_root)
+        self.assertEqual(marked.returncode, 0, marked.stderr)
+
+        allowed = run_hook("enforce-test-lint-gate.sh", commit_payload, self.temp_root)
+        self.assertEqual(allowed.returncode, 0, allowed.stderr)
+
+    def test_spec_guard_relative_path_forms_use_payload_cwd(self):
+        project = self.temp_root / "relative-project"
+        project.mkdir()
+        (project / ".git").mkdir()
+        (project / "AI.md").write_text("# Project rules\n", encoding="utf-8")
+        for file_path in ("src/module.py", str(project / "src/module.py")):
+            payload = self.payload("Write", file_path)
+            payload["cwd"] = str(project)
+            blocked = run_hook("spec-guard.sh", payload, self.temp_root)
+            with self.subTest(file_path=file_path):
+                self.assertEqual(blocked.returncode, 2, blocked.stderr)
+
+        for file_path in ("AI.md", str(project / "AI.md")):
+            payload = self.payload("Read", file_path)
+            payload["cwd"] = str(project)
+            marked = run_hook("spec-guard-mark.sh", payload, self.temp_root)
+            with self.subTest(read_path=file_path):
+                self.assertEqual(marked.returncode, 0, marked.stderr)
+
+        for file_path in ("src/module.py", str(project / "src/module.py")):
+            payload = self.payload("Write", file_path)
+            payload["cwd"] = str(project)
+            allowed = run_hook("spec-guard.sh", payload, self.temp_root)
+            with self.subTest(write_path=file_path):
+                self.assertEqual(allowed.returncode, 0, allowed.stderr)
+
     def test_hook_path_resolution_does_not_run_vcs_in_umbrella_directories(self):
         for hook_name in (
+            "no-forbidden-files.sh",
             "spec-guard.sh",
             "spec-guard-mark.sh",
             "session-start.sh",
@@ -158,6 +305,7 @@ class UmbrellaSpecGuardTests(unittest.TestCase):
                 source = (HOOKS_DIR / hook_name).read_text(encoding="utf-8")
                 self.assertNotIn("git rev-parse", source)
                 self.assertNotIn('git -C "$PWD"', source)
+                self.assertNotIn('["git", "-C"', source)
 
         read_marker_source = (PROJECT_DIR / "home/codex-read-mark.py").read_text(
             encoding="utf-8"

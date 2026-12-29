@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202611261039-git
+##@Version           :  202612290129-git
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
 # @@License          :  WTFPL
@@ -11,6 +11,7 @@
 # @@File             :  no-secrets.sh
 # @@Description      :  Codex PreToolUse hook — scan Write/Edit content for high-confidence secret patterns and block if found
 # @@Changelog        :  Decode the stdin payload file as UTF-8 with replacement and fail open on any parse exception (not only JSONDecodeError) — a non-UTF-8 byte previously raised UnicodeDecodeError and surfaced as a hook error. Parse with strict=False like every other hook so raw control characters inside content strings never abort the scan.
+# @@Changelog        :  Apply the local-system credential exception to the canonical target file path, independent of payload cwd spelling.
 # @@TODO             :  None
 # @@Other            :  Applies to Write (content) and Edit (new_string); .env.example/.sample templates and placeholder-text matches (changeme, your_key_here) are skipped.
 # @@Resource         :  ~/.codex/memory/sensitive_data.md
@@ -20,7 +21,7 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-VERSION="202611261039-git"
+VERSION="202612290129-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 set -uo pipefail
 # - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -36,7 +37,7 @@ fi
 
 INPUT_TMPFILE="$(mktemp)"
 trap 'rm -f "$INPUT_TMPFILE"' EXIT
-printf '%s' "$INPUT" > "$INPUT_TMPFILE"
+printf '%s' "$INPUT" >"$INPUT_TMPFILE"
 
 python3 - "$INPUT_TMPFILE" <<'PYEOF'
 import json
@@ -102,15 +103,19 @@ if basename in ALLOWED_TEMPLATES:
 
 # Local System Management Zone (~/Projects/local/system/**, see AGENTS.md) allows
 # plaintext credentials — derived from $HOME at runtime, never hardcoded. This
-# cwd-path check is necessary but not sufficient: sensitive_data.md's "The Only
+# target-path check is necessary but not sufficient: sensitive_data.md's "The Only
 # Exceptions" conditions the zone exemption on confirmed PRIVATE repo visibility,
 # which a hook cannot verify (AI.md's hook rules forbid network I/O, and a
 # visibility check is network I/O). The Repo privacy gate — run at repo-creation
 # and after every push, per AGENTS.md's zone section — is what actually keeps
 # this exemption safe; this hook only narrows scope by path.
-cwd = d.get("cwd", "") or ""
+cwd = d.get("cwd", "") or os.getcwd()
+resolved_file_path = os.path.realpath(
+    filepath if os.path.isabs(filepath) else os.path.join(cwd, filepath)
+)
 zone_root = os.path.join(os.environ.get("HOME", "/root"), "Projects", "local", "system")
-if cwd == zone_root or cwd.startswith(zone_root + os.sep):
+zone_root = os.path.realpath(zone_root)
+if resolved_file_path == zone_root or resolved_file_path.startswith(zone_root + os.sep):
     sys.exit(0)
 
 # Select content to scan based on tool.

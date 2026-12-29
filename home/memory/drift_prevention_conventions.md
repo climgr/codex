@@ -61,6 +61,9 @@ spec-guard's required read for edits in that child repository. The hook tracks
 the umbrella file's fingerprint; a child repository's own `AI.md` or `SPEC.md`
 does not need to be read just to satisfy the hook. Read child instructions when
 the task depends on their project-specific details or the user directs it.
+Read markers resolve the actual file path supplied by a file-read tool or
+shown by a Bash read command, so the read still counts when that file is
+outside the tool call's current directory.
 The exception applies only to spec-read enforcement; other project rules,
 VCS restrictions, test/lint and safety gates, and commit-message formatting
 remain active. Subagents still need their own umbrella read marker, and
