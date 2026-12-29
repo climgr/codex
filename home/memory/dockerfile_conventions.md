@@ -767,6 +767,15 @@ Test Compose rules:
 
 ## Container ENV Conventions
 
+### Debian package installation
+
+When a build stage uses `apt`/`apt-get`, set `DEBIAN_FRONTEND=noninteractive`
+for the package-install command and use `apt-get -y install`. Keep this
+setting scoped to the package-install/build step; do not persist it as a
+runtime image `ENV`. If a package needs non-default answers, preseed them
+with `debconf-set-selections` before installation. Debian `debconf` and
+`dconf` are separate systems; dconf does not replace debconf preseeding.
+
 ### Process identity vars — container exception
 
 Inside a Dockerfile `ENV` instruction, docker-compose `environment:` block, or a container `entrypoint.sh`, **all** environment variables are freely settable — including `HOME`, `USER`, `HOSTNAME`, `SHELL`, `PATH`, `TZ`, `LANG`, `UID`, etc. The host-script rule "never overwrite process identity vars" does not apply here. The container is an isolated environment being initialized from scratch; configuring these vars is correct and expected.

@@ -42,6 +42,18 @@ Linux x64 and arm64 are required. Other documented targets (macOS, Windows exper
 
 No numeric line coverage exists: keep a route and behavior inventory with explicit tests for success, failure and access control.
 
+## GUI and color behavior
+
+GUI applications must support both X11 and Wayland. Detect each display
+independently from `DISPLAY` and `WAYLAND_DISPLAY`; do not assume one implies
+the other. GUI smoke tests must exercise the relevant forwarded display
+socket(s) in a container or VM.
+
+Blood's TUI/crossterm output does not automatically honor `NO_COLOR`. Route
+color decisions through the shared `color_enabled(force_color)` helper. When
+it returns false, use `Style::default()` with no foreground or background
+color; raw ANSI output must use the same decision.
+
 ## Security
 
 Blood TLS and cryptography are unaudited pre-alpha: say so in release and security material, never claim an audit. There is no dependency vulnerability scanner; review each package's source and license by hand.
