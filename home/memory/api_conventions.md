@@ -189,6 +189,10 @@ Exceptions (API-only by design):
 
 ---
 
+## Committed API Snapshots
+
+`openapi.json` and `schema.graphql` snapshots are generated sources and are never edited by hand. Builds, tests, and workflows generate candidates under `$PROJECT_TMP_DIR/runs/{run-id}/generated-api/` and compare them with the committed snapshots; drift fails without changing the checkout. Promotion is manual: keep the failed comparison's run directory, print the candidate paths, review the diff, then copy accepted candidates over their committed snapshots and commit them with the change. No Makefile target, script, or workflow writes a committed snapshot.
+
 ## What Not to Do
 
 - Never keep legacy/deprecated endpoint code "for backward compatibility" — delete old routes when they change

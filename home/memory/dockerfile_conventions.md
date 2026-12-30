@@ -235,7 +235,7 @@ This ensures workflows function correctly after a fork without editing any value
 
 ```dockerfile
 # Install packages
-RUN apk add --no-cache bash curl tini tor i2pd tzdata ca-certificates ...
+RUN apk upgrade --no-cache && apk add --no-cache bash curl tini tor i2pd tzdata ca-certificates ...
 
 # No runtime directories: the binary creates them from the env vars, and volume mounts create the mount points
 
@@ -275,8 +275,11 @@ ENTRYPOINT [ "tini", "-p", "SIGTERM", "--", "/usr/local/bin/entrypoint.sh" ]
 - Internal port is always 80; host mapping is in `docker-compose.yml`
 - `docker/rootfs/` mirrors Linux FHS — files placed there are `COPY`'d into the image at `/`
 - `apk add --no-cache` — never without `--no-cache`
+- **Unattended installs** — use `DEBIAN_FRONTEND=noninteractive apt-get -y install` scoped to that `RUN`, never as an image `ENV`; preseed non-default answers with `debconf-set-selections`. Use `dnf -y`, `yum -y`, `pacman --noconfirm -S --needed`, and `apk add --no-cache` for their respective package managers.
+- **No package leftovers** — no `.rpmnew`, `.rpmsave`, `.dpkg-*`, `.ucf-*`, `.pacnew`, `.pacsave`, or `.apk-new` file remains in the repository tree or image. Merge needed changes into the repository's config, validate it, and remove the leftover.
 - **Image contract** — EVERY image the project ships (release, `:devel`, the all-in-one Debian image, any variant) installs `bash`, `curl`, `tor`, `i2pd`, `tini`, `tzdata` and `ca-certificates` in its FINAL stage; the server template images also install `git`. HYBRID has no Tor or I2P: its images install `bash`, `curl`, `tini`, `tzdata` and `ca-certificates`, and never `tor` or `i2pd`. `tor` and `i2pd` are installed even though I2P is opt-in: a missing package is an image bug, never a runtime fallback. A project may ADD packages, never remove these
 - **Image check** — after every build, CI and `tests/docker.sh` run `docker run --rm --entrypoint sh {image} -c 'for c in bash curl tor i2pd tini; do command -v "$c" || exit 1; done'` (HYBRID: without `tor i2pd`) and fail on any missing command
+- **Virtual display tools** — the Go, Rust, and Blood toolchain images include `xvfb`, `xdotool`, `imagemagick`, `sway`, and `grim`, plus software rendering and fonts: Alpine `mesa-dri-gallium`, `mesa-vulkan-swrast`, `ttf-dejavu`; Debian `libgl1-mesa-dri`, `mesa-vulkan-drivers`, `fonts-dejavu-core`. Keep `.env.scripts` `ENV_PACKAGES`, Dockerfile `PACK_LIST`, and README `Included tools` text aligned.
 - No secrets, credentials, or `.env` values baked into the image
 
 ## Runtime User

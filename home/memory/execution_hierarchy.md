@@ -241,7 +241,11 @@ When a service needs a host-level nginx reverse proxy, generate the vhost at `/e
 
 ## Temp Dirs
 
-Never hardcode `/tmp`; use `$TMPDIR` / `os.TempDir()` / `std::env::temp_dir()`; always org-prefixed — see `tempdir_conventions.md`.
+Never hardcode `/tmp`; use `${TMPDIR:-$HOME/.local/tmp}`; always `{project_org}/{internal_name}/` rooted (runs under `runs/`) — see `tempdir_conventions.md`.
+
+## Container-Written Files
+
+A CI step or script that mounts a host directory into a container leaves its output removable by the user who cleans it. Run the container as that user with `--user "$(id -u):$(id -g)"`, or, when it must run as root or a service account, remove or `chown` the files back from inside the container before it exits, in the cleanup trap.
 
 ## Image Cleanup
 

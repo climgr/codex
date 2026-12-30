@@ -311,11 +311,16 @@ Coverage is measured on unit tests only (`*_test.go` / `#[cfg(test)]`). Integrat
 
 ---
 
+## Health Assertions
+
+Transport success and health are separate assertions: HTTP `200` also covers `degraded`. A test expecting full health parses the documented response, asserts `status == "healthy"`, and checks that every component the fixture declares required and enabled is ready. A degradation test passes only when it expects `degraded` and asserts the check or reason. `curl -f`, HTTP `200`, or an installed executable is never a full-health pass; a documented outbound-network `SKIP` is reported as skipped.
+
 ## Test Data
 
 - **No runtime test data in the project tree** — `t.TempDir()` or a run directory under `$PROJECT_TMP_DIR/runs/`; never a bare `os.TempDir()`
 - **Fixtures**: small static files live only in a `testdata/` directory, with obviously fake values
 - **Generated data**: create in temp dirs; never commit generated test artifacts
+- **Source is read-only**: test scripts and CI containers mount the checkout read-only; write all output to the project temp tree
 - **Database state**: create fresh schema per test run; never share state between tests
 - **Secrets in tests**: use obviously fake values (`test-api-key-xxxxx`, not real-looking strings)
 
