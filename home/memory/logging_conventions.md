@@ -47,6 +47,10 @@ May 13 10:58:05 myhost casci[1234]: Successful login for user admin from 192.168
 
 Log: failed logins, successful logins, token issuance, privilege escalation, password changes, lockouts. This format is recognized by `fail2ban` and OS log aggregators.
 
+### Protocol service logs
+
+A non-HTTP protocol service logs to its own files in the format its RFC or ecosystem defines, never as `access.log`. Configure it with `logging.protocol.{service_id}.{log_id}.file` (a plain filename inside `logging.dir`) and `.format`. Redact secrets and personal values while preserving the record's field order. Routine transaction failures are logged and follow protocol retry rules; do not send an email, webhook, or alert per request.
+
 ### error.log — Application errors
 
 ```
@@ -106,7 +110,7 @@ Successful (2xx) health requests are never written to `access.log` or to the con
 | `access.log` | Every HTTP request/response | Request bodies, passwords, tokens |
 | `security.log` | Login attempts, token events, lockouts | Passwords, raw tokens, session keys |
 | `error.log` | Errors, warnings, panics, retries | Debug noise in production, PII |
-| `audit.log` | Security events (`json` only, machine-parseable) | Passwords, raw tokens |
+| `audit.log` | Security events (`ocsf` JSON by default, or `cef`) | Passwords, raw tokens, client addresses except while `pci_dss` is enabled |
 | `debug.log` | Debug output (dev mode; `text` or `json`) | Anything in production |
 | `server.log` | Startup, shutdown, config reload, background jobs | Verbose per-request debug in production |
 
@@ -175,6 +179,13 @@ When the container runtime is Kubernetes or a cloud log aggregator (CloudWatch, 
 - Detect at runtime: if `LOG_FORMAT=json` env var is set, switch to JSON output; otherwise use logfmt/plain text
 
 ## Log Rotation
+
+Services rotate their own logs; do not require external `logrotate` when built-in rotation exists.
+
+- `logging.rotate` defaults to `weekly,50MB`; accept `never`, `daily`, `weekly`, `monthly`, `yearly`, a size, or a time and size joined by a comma.
+- `logging.retention` defaults to `0`: `0` deletes each file after rotation, a number keeps that many files, `30d`/`4w`/`6mo`/`1y` keep by age, and `forever` never deletes.
+- `logging.access_log.rotate` defaults to monthly; `logging.audit_log.rotate` defaults to daily. Audit retention uses `logging.audit_log.retention`.
+- `logging.compress` defaults to `true` and gzips rotated files; live files are not compressed.
 
 System services must ship a `logrotate` config at `docker/rootfs/etc/logrotate.d/{project_name}`:
 

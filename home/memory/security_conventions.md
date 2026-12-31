@@ -236,7 +236,7 @@ Security is first-class from day one — never bolted on after. It must also be 
 - **Defense in depth** — no single control is the last line; layer authentication, authorization, input validation, output encoding, and rate limiting independently
 - **No security theater** — do not impose friction that punishes honest users without meaningfully stopping attackers (e.g. forced password rotation on a schedule unrelated to breach, CAPTCHA on low-risk flows, MFA on non-sensitive pages)
 - **Clear security errors** — when a request is blocked or fails a security check, tell the user what happened and what to do next; never return a bare 403 or "access denied" with no context
-- **Password hashing: Argon2id only** — never bcrypt, never scrypt, never MD5/SHA for passwords; tuning: time=3, memory=64MiB, threads=4, keyLen=32
+- **Password hashing: Argon2id only** — never create bcrypt, scrypt, or MD5/SHA password hashes; a stored legacy bcrypt hash may only be verified and then rehashed with Argon2id; tuning: time=3, memory=64MiB, threads=4, keyLen=32
 - **Redact secrets in logged query strings** — the values of `token`, `session`, `code`, `key`, `password`, `secret`, `auth`, `pwd`, `api_key`, `apikey`, `access_token`, `refresh_token` are logged as `[redacted]`
 - **Audit log security-relevant events** — auth success/failure, permission changes, admin actions, data exports; logs are append-only and never contain raw credentials
 
@@ -246,7 +246,7 @@ Security is first-class from day one — never bolted on after. It must also be 
 
 Cross-project rules carried by the Go and Rust server templates; implementation details live in those templates.
 
-- **Private paths** — `server.yml`, `secrets.yml`, `yaml.d/` and other private dirs/files are `0600` (files) / `0700` (dirs), enforced before the config is first read (template PART 8, "Directory Validation Rules")
+- **Private paths** — `server.yml`, `secrets.yml`, `server.d/` and other private dirs/files are `0600` (files) / `0700` (dirs), enforced before the config is first read (template PART 8, "Directory Validation Rules")
 - **Generated secrets** — write to `secrets.yml` atomically at `0600`; the audit log records key names only; never sync secrets across a cluster
 - **systemd unit** — set `ProtectSystem=true`, never `full` or `strict`, so `/etc` remains writable for account setup and privilege dropping
 - **Client IP** — resolve by walking the proxy chain from the right (nearest hop first); never trust the leftmost entry alone

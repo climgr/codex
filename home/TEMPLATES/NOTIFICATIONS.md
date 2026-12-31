@@ -28,7 +28,7 @@
 This is a feature template: the notification domain specification (channel catalog, SMTP behavior, delivery lifecycle, templates, routing, user preferences, failure handling) applied INTO an existing project by the `notifications-builder` agent. It is an optional, machine-level reference that informs the project's `SPEC.md` notification contract.
 
 ### Precedence
-The project's own `AI.md` (its project template) and `SPEC.md` win every conflict. This file never redefines what the host template already owns: configuration and `secrets.yml` handling, database and migration rules, API conventions, authentication and roles, i18n, UI and theming, logging and audit storage, testing, CI/CD and release. Where this file and the host template overlap, follow the host template and do not copy its text here, so there is one place to maintain each rule.
+The project's own `AI.md` (its project template) and `SPEC.md` win every conflict. This file never redefines what the host template already owns: configuration and `secrets.yml` handling, database and migration rules, API conventions, authentication and roles, i18n, UI and theming, logging and audit storage, testing, CI/CD and release. Where this file and the host template overlap, follow the host template and do not copy its text here, so there is one place to maintain each rule. Periodic work (retries, batching, retention, health checks) runs as tasks in the host template's built-in scheduler (persistent state, catch-up after downtime, one node per task in a cluster, each task isolated so a panic cannot crash the server, all visible in the admin panel); never cron, systemd timers, Kubernetes CronJobs or any external scheduler. Audit follows the host template: feature events (named with a `support.` / `billing.` / `notifications.` prefix, never carrying raw credentials, card or payment data, message bodies or other PII) go through its audit pipeline, where the append-only, hash-chained `audit.log` is authoritative and the `audit_log` table is the queryable mirror; this file never defines a separate audit store. Security notifications (login alerts, 2FA and password changes) can never be disabled by a preference, WebUI notifications and user and admin preferences live in the host's notification and preferences tables (`admin_notifications`, `user_notifications`, `admin_preferences`, `user_preferences`) and routes, and email templates follow the host's embedded-default plus `{config_dir}/template/email/` override model. Progressive enhancement is the host template's rule: forms, pages and every core path work server-rendered without JavaScript, and a script (live updates, WebSocket streams, auto-save, keyboard shortcuts) only decorates a path that already works without it.
 
 ### What This Specification Defines
 - Notification channels, their states and configuration surface
@@ -51,9 +51,9 @@ The project's own `AI.md` (its project template) and `SPEC.md` win every conflic
 ### 1. Secure by Default
 **Principle**: All channels start disabled. Credentials are never exposed.
 - All notification channels disabled on installation (except SMTP on test success)
-- Settings live in `server.yml` / `yaml.d/` (`yaml.d/` area files are synced through the database in cluster mode; `server.yml` and `secrets.yml` are node-local); credentials live in `secrets.yml` (mode `0600`); the admin UI writes the owning area file
+- Settings live in `server.yml` / `server.d/` (in cluster mode shared keys come from the database through the generated `server.d/cluster.yml`; `secrets.yml` is node-local); credentials follow the host template's secrets rules (see "Credentials" below); the admin UI writes the owning area file
 - All user-facing strings are translated; keys follow the `errors.*` / `notifications.*` pattern
-- Credentials kept only in `secrets.yml` (mode `0600`), never in `server.yml` or `yaml.d/`
+- Credentials (per the host template's secrets rules): never in `server.yml` or `server.d/`: the SMTP password lives in `secrets.yml` (mode `0600`); the host template's `secrets.yml` key list is closed (SMTP password, cache and database credentials, the contact webhooks and the like), so every credential key this feature adds (provider keys, channel tokens, webhook secrets) is declared in the project's `SPEC.md` first, then stored per the host's secrets rules: `secrets.yml`, `0600`, encrypted `enc:v1:`, never in `server.yml`, drop-ins, code or committed files
 - No sensitive data in logs
 - Automatic credential rotation support
 
@@ -386,13 +386,13 @@ MAINTENANCE: Temporarily offline
 
 #### Configuration Methods (Priority Order)
 
-SMTP can be configured through multiple methods, checked in this order:
+SMTP can be configured through these methods:
 
-1. **Environment Variables** (`SMTP_*`; override file settings)
-2. **Configuration Files** (`server.yml` / `yaml.d/`, credentials in `secrets.yml`; the admin UI writes the owning area file) under `notify.email.smtp_host`, `notify.email.smtp_port`, `notify.email.smtp_username`, `notify.email.smtp_password`, `notify.email.smtp_tls`, `notify.email.from_name`, and `notify.email.from_email`
-3. **Auto-Detection** (Automatic local server detection; the detected `host:port` is saved to `server.yml`)
+1. **Configuration Files** (`server.yml` / `server.d/`, credentials in `secrets.yml`; the admin UI writes the file that supplies the key) under `notify.email.smtp.host`, `notify.email.smtp.port`, `notify.email.smtp.user`, `notify.email.smtp.password`, `notify.email.smtp.tls.mode`, `notify.email.from.name` and `notify.email.from.address`
+2. **Init-only Environment Variables** (`SMTP_*`; seed the files once on first run, then are ignored)
+3. **Auto-Detection** (local server detection; the detected `host:port` is held in memory for the process and never written to a configuration file)
 
-#### Environment Variable Support (Optional)
+#### Environment Variable Support (Optional, Init-Only)
 
 **Standard SMTP Environment Variables**:
 ```bash
@@ -407,9 +407,10 @@ SMTP_FROM_EMAIL=noreply@example.com
 
 `SMTP_TLS` is a mode: `auto`, `starttls`, `tls`, or `none` (default `auto`). No other aliases are supported.
 
-**Environment Variable Behavior**:
-- `SMTP_*` environment variables override the same settings in the configuration files
-- The admin UI writes the owning area file (`server.yml` / `yaml.d/`), with credentials in `secrets.yml`
+**Environment Variable Behavior** (follows the host template's init-only rule):
+- On the first run `SMTP_*` seed the keys: `SMTP_PASSWORD` into `secrets.yml`, the rest into `server.yml`; afterwards they are ignored. SMTP is changed later in the admin UI or the files
+- Defaults: port `587`, TLS `auto`, from-name the app title, from-email `no-reply@{fqdn}`
+- The admin UI writes the file that supplies the key (`server.yml` / `server.d/`), with credentials in `secrets.yml`
 - Useful for containerized deployments and infrastructure-as-code
 
 #### Auto-Detection Sequence
@@ -426,9 +427,9 @@ When no SMTP host is configured (neither files nor environment), the system trie
 | 7 | `smtp.{fqdn}` |
 
 The first successful SMTP handshake (EHLO) wins:
-  - SMTP is automatically ENABLED
-  - The detected `host:port` is saved to `server.yml`
-  - User is notified of auto-configuration
+  - Email becomes available for this process (there is no global `enabled` key: availability is a runtime transport check that is true only after the configured or auto-detected endpoint passes the handshake)
+  - The detected `host:port` is held in memory only and never written to a configuration file; a restart repeats detection (explicit operator-configured values stay persistent)
+  - The detected `host:port` is shown in console/logs for troubleshooting
   - If all fail, email features stay disabled (not an error)
 
 #### Connection Test
@@ -440,10 +441,23 @@ The first successful SMTP handshake (EHLO) wins:
 
 #### Configuration Priority
 ```
-1. Environment Variables (SMTP_*) - Always win
-2. Configuration files (server.yml / yaml.d/, secrets.yml)
-3. Auto-detection (if neither) - Tests and saves to server.yml
+1. Configuration files (server.yml / server.d/, secrets.yml) - persistent; seeded once by init-only SMTP_* variables
+2. Auto-detection (if no host is configured) - tests and keeps the result in memory only
 ```
+
+#### Invalid, Unreachable and Missing SMTP
+- A malformed value (a non-numeric port, an unknown `tls` mode) follows the host template's "invalid → default" rule: one WARN, the default is used, nothing is rejected
+- Unreachable: email is disabled with one WARN, the setting is kept, and the connection is retried at the next startup and on every reload; neither a save nor startup ever fails
+- No SMTP: email features are completely disabled. Never attempt a send, never queue emails for later, never log "would have sent". Hide email-dependent UI (password-reset link and similar), skip email verification, send no welcome, login-alert or security email, and show "Email features require SMTP configuration"; in-app notifications are unaffected. Check SMTP once at startup and on config change
+
+#### Email Message Standards
+Every message is a well-formed RFC 5322 / MIME message, whatever the relay:
+- `From` is one RFC 5322 mailbox (`from.name`, `from.email`; a non-ASCII name is RFC 2047 encoded) and the envelope `MAIL FROM` is `from.email`
+- One valid `To` addr-spec per message; recipients are never exposed to each other and never placed in `Bcc` headers
+- Non-empty `Subject` (non-ASCII as RFC 2047 UTF-8), `Date` with numeric zone generated at send time, unique `Message-ID` `<{random}@{fqdn}>`, `MIME-Version: 1.0`
+- Body is `multipart/alternative`: a non-empty `text/plain; charset=UTF-8` part first, then `text/html; charset=UTF-8`; transfer encoding quoted-printable or base64
+- `Auto-Submitted: auto-generated` on every notification and system email; CRLF line endings, no line over 998 octets
+- Any user-supplied header value containing CR or LF is rejected (no header injection)
 
 #### SMTP Configuration Fields
 ```
@@ -467,10 +481,9 @@ Configuration:
 
 Environment Variable Notice:
 ┌─────────────────────────────────────────────┐
-│ ℹ️ Environment variables detected and loaded │
-│ These values override the config files.     │
-│ Env-provided fields are read-only here.     │
-│ To change them, edit the env and restart.   │
+│ ℹ️ SMTP_* variables seeded these values on   │
+│ the first run and are ignored afterwards.   │
+│ Change SMTP here or in the config files.    │
 └─────────────────────────────────────────────┘
 
 Test Results:
@@ -481,9 +494,8 @@ Test Results:
 ```
 
 **UI Behavior with Environment Variables**:
-- Fields show the effective value; small info text shows which env var provided it
-- Password fields show as masked if env var is set
-- Environment variables override file values, so an env-provided field is read-only in the UI
+- Fields show the stored value; the password field is always masked
+- Init-only variables never override stored values, so every field stays editable in the UI
 - Saving writes the owning area file; credentials go to `secrets.yml`
 
 ### SMTP Provider Categories
@@ -515,7 +527,7 @@ Projects must choose who configures notifications:
 #### Model A: Admin-Only Configuration
 ```
 Location: Admin panel
-Access: System administrators only
+Access: the Server Admin only
 Scope: Global notification settings
 Channels: Shared credentials for all users
 
@@ -530,7 +542,7 @@ Example Flow:
 Location: User settings/profile
 Access: Each user configures own channels
 Scope: Personal notification preferences
-Channels: Individual credentials per user
+Channels: Individual credentials per user (user-owned rows kept in `users.db`, encrypted `enc:v1:`, never in `secrets.yml`; the table is declared in `SPEC.md`)
 
 Example Flow:
 1. User adds personal Telegram bot
@@ -1237,10 +1249,8 @@ Token Validation:
 #### Encryption
 ```yaml
 Storage:
-  - AES-256 encryption at rest
-  - Unique key per credential
-  - Key rotation support
-  - Hardware security module (optional)
+  - AES-256-GCM with the host template's single encryption key (`security.encryption_key`, stored values in the `enc:v1:` form)
+  - No per-credential keys: rotation is the host's `--maintenance secret rotate encryption_key`
   
 Access:
   - Role-based access control
@@ -1371,16 +1381,15 @@ Plugin Architecture:
   - Interface compliance
   
 Configuration Hierarchy:
-  - Environment Variables (SMTP only, override files)
-  - Configuration files (persistent)
-  - Auto-detection (fallback)
+  - Configuration files (persistent; seeded once by init-only SMTP_* variables)
+  - Auto-detection (fallback, in memory only)
 ```
 
 #### Anti-Patterns to Avoid
 ```
 DON'T:
   - Store credentials in code
-  - Use env vars as primary config (except SMTP hints)
+  - Use env vars as ongoing config (SMTP_* only seed the files on first run)
   - Hard-code channel configurations
   - Skip delivery confirmation
   - Ignore rate limits
@@ -1396,32 +1405,21 @@ DON'T:
 ```javascript
 // Example SMTP configuration loader
 function loadSMTPConfig() {
-  // 1. Merge configuration files (server.yml, yaml.d/, secrets.yml)
+  // 1. Merge configuration files (server.yml, server.d/, secrets.yml); on the first run only,
+  //    SMTP_* variables seed missing keys (password into secrets.yml) and are ignored afterwards
   const fileConfig = {
-    host: config.get('notify.email.smtp_host'),
-    port: config.get('notify.email.smtp_port'),
-    username: config.get('notify.email.smtp_username'),
-    password: config.get('notify.email.smtp_password'),
-    tls: config.get('notify.email.smtp_tls'),
+    host: config.get('notify.email.smtp.host'),
+    port: config.get('notify.email.smtp.port'),
+    username: config.get('notify.email.smtp.user'),
+    password: config.get('notify.email.smtp.password'),
+    tls: config.get('notify.email.smtp.tls.mode'),
   };
 
-  // 2. Environment variables override file values
-  const merged = {
-    ...fileConfig,
-    ...definedOnly({
-      host: process.env.SMTP_HOST,
-      port: process.env.SMTP_PORT,
-      username: process.env.SMTP_USERNAME,
-      password: process.env.SMTP_PASSWORD,
-      tls: process.env.SMTP_TLS,
-    }),
-  };
-
-  if (merged.host) {
-    return merged;
+  if (fileConfig.host) {
+    return fileConfig;
   }
 
-  // 3. Auto-detection (saves the detected host:port to server.yml)
+  // 2. Auto-detection (the detected host:port stays in memory and is never written to a config file)
   return autoDetectSMTP();
 }
 ```
@@ -1433,10 +1431,10 @@ Environment Variables:
   - Never log password values
   - Mask in UI display
   - Don't expose in API responses
-  - Environment variables override file values
+  - Init-only: they seed the files on the first run and are ignored afterwards
   
 Storage:
-  - Save config to the owning area file when modified (credentials to `secrets.yml`)
+  - Save config to the owning area file when modified (credentials per the host template's secrets rules, declared in `SPEC.md`)
   - Encrypt sensitive values at rest
   - Don't write back to env vars
   - Clear separation of concerns
@@ -1528,8 +1526,8 @@ NOTIF-010: TTL expired
 
 1. **All Channels Disabled by Default**: System ships with the full channel catalog, ALL disabled
 2. **SMTP Auto-Enables on Test**: Unique behavior - SMTP enables automatically on successful test
-3. **SMTP Environment Variables**: Optional support for standard SMTP env vars (override file values)
-4. **Files Are the Source of Truth**: env vars override files; the admin UI writes the owning area file
+3. **SMTP Environment Variables**: Optional support for standard SMTP env vars, init-only (they seed the files on the first run, then are ignored)
+4. **Files Are the Source of Truth**: the admin UI writes the owning area file
 5. **Integrated Help Required**: All channel setup instructions in-UI with tooltips
 6. **Delivery Guarantee**: Every notification must be delivered or explicitly failed
 7. **User Control**: Clear preference management and unsubscribe options
@@ -1552,6 +1550,6 @@ NOTIF-010: TTL expired
 
 *This specification is designed to be completely implementation-agnostic and can be adapted to any technology stack, messaging requirements, or deployment environment. The notification system should integrate with your existing application while maintaining clear boundaries and separation of concerns.*
 
-*Feature template: the project's own `AI.md` and `SPEC.md` win every conflict. All notification channels are available but disabled by default (except SMTP which auto-enables on successful test). Configuration lives in `server.yml` / `yaml.d/` / `secrets.yml`, written by the admin UI with integrated help and tooltips. SMTP uniquely supports `SMTP_*` environment variables (SMTP_HOST, SMTP_PORT, etc.) that override file values. No external documentation is required for channel setup.*
+*Feature template: the project's own `AI.md` and `SPEC.md` win every conflict. All notification channels are available but disabled by default (except SMTP which auto-enables on successful test). Configuration lives in `server.yml` / `server.d/` / `secrets.yml`, written by the admin UI with integrated help and tooltips. SMTP uniquely supports init-only `SMTP_*` environment variables (SMTP_HOST, SMTP_PORT, etc.) that seed the files on the first run and are ignored afterwards. No external documentation is required for channel setup.*
 
 *AI tools can assist in development but are not required for production operation. The core notification logic is deterministic and does not require any machine learning or AI to function.*

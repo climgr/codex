@@ -35,7 +35,7 @@ For server projects, `IDEA.md` owns complete source-contract inventories: `### A
 
 ### Unversioned aliases (exhaustive)
 
-The ONLY unversioned API-class paths are: `/api/swagger`, `/api/graphql`, `/api/healthz`, `/api/metrics`, `/api/mcp`, `/api/debug/*`, `/mcp` and `/api/autodiscover`. Any other unversioned `/api/...` route is a defect. HYBRID has one API form, REST with MCP over it: no OpenAPI/Swagger or GraphQL documents, UI, or aliases.
+The ONLY unversioned API-class paths are: `/api/swagger`, `/api/graphql`, `/api/healthz`, `/api/metrics`, `/api/mcp`, `/mcp` and `/api/autodiscover`, plus a third-party compatibility path IDEA.md declares. Any other unversioned `/api/...` route is a defect. Debug endpoints exist only at the root `/debug/*`, never under `/api/`. HYBRID has one API form, REST with MCP over it: no OpenAPI/Swagger or GraphQL documents, UI, or aliases.
 
 - Aliases mount the SAME handler as the canonical versioned route — never a redirect
 - Each alias has one parity test asserting the same status, headers and body as its canonical route

@@ -358,7 +358,7 @@ The default listen address is `[::]` (dual-stack), falling back to `0.0.0.0` on 
 
 systemd unit hardening rules (`ProtectSystem=true`, `/etc` stays writable) live in the shape template.
 
-Config canon: `server.yml` (node-local), `yaml.d/*.yml` drop-ins and `secrets.yml`, all `0600`, with `yaml.d/` itself `0700`; merge order is defaults, `server.yml`, `yaml.d` in byte-wise filename order, then `secrets.yml`, with CLI flags and environment variables above all. Private-path permissions are enforced before config is read.
+Config canon: `server.yml` (the base), `server.d/*.yml` drop-ins that override it and `secrets.yml`, all `0600`, with `server.d/` itself `0700`; merge order is defaults, `server.yml`, `server.d/` in byte-wise filename order, then `secrets.yml`, every-start environment variables, then CLI flags. A missing, null, empty or invalid value falls through to the next lower layer; a change is written to the file that supplies the key. Private-path permissions are enforced before config is read.
 
 ---
 

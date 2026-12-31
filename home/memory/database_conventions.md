@@ -12,6 +12,7 @@ type: user
 | API or HYBRID, single instance | SQLite or one remote database: libSQL/Turso, PostgreSQL, MySQL/MariaDB, or MSSQL | One application instance connects to one database server; this is not app-node clustering |
 | SERVER with DB clustering | One configured primary plus optional remote members from the supported drivers | Database failover is independent from application Cluster Mode |
 | Cluster / multi-node without DB clustering | **PostgreSQL** | Shared state across nodes requires a remote DB |
+| Application template | SQLite — `{data_dir}/db/` | No database server; directory `0700`, files `0600` |
 | CLI tool (local state) | SQLite | Same zero-config advantage |
 | Library / package | None (caller provides) | Libraries must not own a database |
 
@@ -21,7 +22,7 @@ SQLite is the default. Document the selected database and topology in `{project_
 
 ## Schema Management — No Migration Files
 
-Use `CREATE TABLE IF NOT EXISTS` and idempotent `ALTER TABLE` statements executed on every startup. No migration table, no version tracking, no migration files.
+Use `CREATE TABLE IF NOT EXISTS` and idempotent `ALTER TABLE` statements executed on every startup. The schema step creates missing tables (referenced tables first), adds missing columns, then creates missing indexes. No migration table, no version tracking, no migration files.
 
 ```go
 // EnsureSchema runs on startup — safe to run multiple times
@@ -52,6 +53,8 @@ func EnsureSchema(db *sql.DB) error {
 | **Defaults required** | New columns must have `DEFAULT` or be `NULL`-able |
 | **No renames** | Applies to a project's own columns: add new column, migrate data in application code, leave old column — never drop it. Exception: a column the template renames to its canonical name (scheduler `task_id`→`id`, `task_name`→`name`, `ran_at`→`started_at`) is upgraded in place by a guarded, idempotent `ALTER TABLE ... RENAME COLUMN old TO new`, run only when the column list shows the old name and not the new one (`PRAGMA table_info` on SQLite/libSQL, `information_schema.columns` elsewhere; SQL Server uses `sp_rename`); data is kept, nothing is dropped, and a column missing afterward is added with plain `ADD COLUMN` |
 | **Comment the version** | Each schema update entry notes the version that introduced it |
+
+For projects whose template defines `app_reset`, it runs only when `SPEC.md` explicitly enables it. Startup reset may delete data only inside application-owned directories; leave and warn about any configured external data path, and retain database connection settings. Verifying and rehashing a stored legacy password at sign-in, or switching to a database backend with the current schema, is not a schema migration.
 
 ### Cross-database "column already exists" handling
 
