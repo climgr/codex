@@ -41,7 +41,7 @@ The gate is `blood check`, `blood lint` and `blood test`, plus `shellcheck` and 
 
 ## Targets and tests
 
-Linux x64 and arm64 are required, built static (`x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl` with `--release --target`) and checked to have no dynamic dependency. Every other target is published only when IDEA.md declares it, Blood supports it and it can be tested. FreeBSD, NetBSD and OpenBSD had no Blood target when researched in December 2026; not offering them is not a gap, and support is added when Blood adds it.
+Linux x64 and arm64 are required, built static (`x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl` with `--release --target`) and checked to have no dynamic dependency. Every other target is published only when IDEA.md declares it, Blood supports it and it can be tested. FreeBSD, NetBSD and OpenBSD had no Blood target when last researched; not offering them is not a gap, and support is added when Blood adds it.
 
 No coverage tool was found (check again before each release; once one exists, the 60% gate applies). Until then keep a route and behavior inventory with explicit tests for success, failure and access control.
 

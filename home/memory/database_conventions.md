@@ -20,9 +20,9 @@ SQLite is the default. Document the selected database and topology in `{project_
 
 ---
 
-## Schema Management — No Migration Files
+## Schema Management — Follow the Owning Template
 
-Use `CREATE TABLE IF NOT EXISTS` and idempotent `ALTER TABLE` statements executed on every startup. The schema step creates missing tables (referenced tables first), adds missing columns, then creates missing indexes. No migration table, no version tracking, no migration files.
+Follow the language and project-type template. Go/Rust/Blood templates use `CREATE TABLE IF NOT EXISTS` and idempotent `ALTER TABLE` statements on startup: create missing tables (referenced tables first), add allowed columns, then create missing indexes, with no migration table, version tracking or migration files. Android `APPLICATION` templates use numbered Room migrations only for additive changes; breaking changes move the `SPEC.md`-gated reset cutoff. Other projects follow their owning template.
 
 ```go
 // EnsureSchema runs on startup — safe to run multiple times
@@ -55,6 +55,8 @@ func EnsureSchema(db *sql.DB) error {
 | **Comment the version** | Each schema update entry notes the version that introduced it |
 
 For projects whose template defines `app_reset`, it runs only when `SPEC.md` explicitly enables it. Startup reset may delete data only inside application-owned directories; leave and warn about any configured external data path, and retain database connection settings. Verifying and rehashing a stored legacy password at sign-in, or switching to a database backend with the current schema, is not a schema migration.
+
+Go/Rust/Blood `SERVER`, `API`, `HYBRID` and `APPLICATION` templates have no migrations until the user declares them at a named specification version. Android `APPLICATION` has no legacy or conversion migrations; a Room change that only adds uses a numbered additive migration, removed once the reset cutoff moves past it. When `app_reset` is already enabled, a breaking app-setting or schema change that an existing install cannot take as-is (rename, removal, type or constraint change, or data move) bumps `reset_cutoff` in the same commit. An addition with a default is not breaking. A cutoff is a 12-digit UTC timestamp (`YYYYMMDDHHMM`). Convert a date or time the user gives in any form from their local time to UTC; a date without a time means 00:00, and a date without a year means the current year. State the converted value in both forms; ask only if the request is ambiguous. Future cutoffs are allowed: until reached they count neither for comparison nor as the recorded first-run version, so the first start after the cutoff resets an install made before it. Android reset wipes only the app's own data.
 
 ### Cross-database "column already exists" handling
 
@@ -158,7 +160,7 @@ return tx.Commit()
 ## Data Safety Rules
 
 - `DELETE FROM` without a `WHERE` is forbidden — always filter by at least one column
-- `DROP TABLE` / `DROP COLUMN` in application code is forbidden — schema changes are additive only. Android/Room may remove a column only through a numbered migration that rebuilds the table in one transaction while copying every retained column; never use a destructive fallback.
+- `DROP TABLE` / `DROP COLUMN` in application code is forbidden — schema changes are additive only (the template reset at startup step 0 when `SPEC.md` turns it on, and, outside templates, Android/Room, where a numbered migration that removes a column rebuilds the table in one transaction while copying every retained column; never use a destructive fallback).
 - Never `SELECT *` in application code — list columns explicitly; `*` breaks when schema evolves
 - Index every foreign key column and every column used in a `WHERE` clause in hot queries
 - Never store raw passwords — Argon2id only (see `sensitive_data.md`)
