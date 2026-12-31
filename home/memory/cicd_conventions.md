@@ -205,7 +205,7 @@ vuln-scan:
 release:
   stage: release
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v/
+    - if: $CI_COMMIT_TAG =~ /^[vV]?[0-9]+\.[0-9]+\.[0-9]+$/
   script:
     - # build artifacts, checksums, SBOM, publish
 ```
@@ -322,19 +322,19 @@ act -P ubuntu-26.04=catthehacker/ubuntu:act-latest
 - Never skip pushing to CI because `act` passed — always let the real CI run
 - `act` is not available on GitLab, Gitea, or Forgejo — it is GitHub Actions-specific
 - For GitLab CI, use `gitlab-runner exec docker {job}` for local testing
-- For Gitea/Forgejo act runner, there is no standard local test tool — push to a test branch
+- For Gitea/Forgejo act runner, there is no standard local test tool — verify with the real run on `main` or a manual `workflow_dispatch`; do not push a test branch
 
 ---
 
 ## Toolchain Image (build-toolchain.yml)
 
-> **Go, Rust, and Android projects default to NO `docker/Dockerfile.build` or `build-toolchain.yml`.** `casjaysdev/go:latest`, `casjaysdev/rust:latest`, and `casjaysdev/android:latest` are comprehensive maintained images — by default all Go, Rust, and Android CI jobs use `container: image: casjaysdev/go:latest` (or `casjaysdev/rust:latest` / `casjaysdev/android:latest`) directly, with no `ensure-build-image` gate and no `build-toolchain.yml`. Exceptions: (1) the project declares its own build image in IDEA.md/SPEC.md/AI.md — the declaration wins; (2) a genuine custom need the casjaysdev image cannot satisfy (proprietary SDK, vendor toolchain, exotic system libraries, exotic pinned NDK) — then `Dockerfile.build` MUST be `FROM` the matching casjaysdev image (extend, never replace) and the project follows the standard `build-toolchain.yml` + `ensure-build-image` pattern like any other language.
+> **Go, Rust, Android, and Blood projects default to NO `docker/Dockerfile.build` or `build-toolchain.yml`.** Use the matching maintained `casjaysdev` image directly, with no `ensure-build-image` gate. Exceptions: (1) the project declares its own build image in IDEA.md/SPEC.md/AI.md — the declaration wins; (2) a genuine custom need the matching image cannot satisfy — then `Dockerfile.build` MUST be `FROM` that matching image (extend, never replace) and the project follows the standard `build-toolchain.yml` + `ensure-build-image` pattern like any other language.
 
 For all other languages (Node, Python, and any project with a custom toolchain need), every project maintains a `docker/Dockerfile.build` image tagged `{project_org}/{project_name}:build`. This image is built and pushed monthly so the toolchain stays current. It is the only image workflows use for build, test, lint, and security scan steps — no inline tool installation.
 
-### Build image existence gate — required in every non-Go/Rust/Android workflow
+### Build image existence gate — required in every non-Go/Rust/Android/Blood workflow
 
-**No workflow may proceed if the build image does not exist.** Every non-Go/Rust/Android workflow (`ci.yml`, `release.yml`) MUST start with an `ensure-build-image` job. All subsequent jobs `needs: ensure-build-image` and use `${{ needs.ensure-build-image.outputs.image }}` as their container.
+**No workflow may proceed if the build image does not exist.** Every non-Go/Rust/Android/Blood workflow (`ci.yml`, `release.yml`) MUST start with an `ensure-build-image` job. All subsequent jobs `needs: ensure-build-image` and use `${{ needs.ensure-build-image.outputs.image }}` as their container.
 
 `ensure-build-image` is **pull-only and fails fast** — it never builds the image inline. If the image is missing, the job fails immediately with a clear error and a zero-waste exit. Building the toolchain image inline wastes CI minutes on an uncontrolled build and masks the root cause (the image was never bootstrapped). The correct response to a missing image is to trigger `build-toolchain.yml` via `workflow_dispatch`.
 

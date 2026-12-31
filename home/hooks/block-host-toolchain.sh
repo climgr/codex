@@ -39,7 +39,7 @@
 # @@sudo/root        :  no
 # @@Template         :  shell/bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2088,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
+# shellcheck disable=SC1001,SC1003,SC1083,SC2001,SC2003,SC2016,SC2031,SC2034,SC2088,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 VERSION="202612281230-git"
 # - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -82,6 +82,7 @@ __block() {
   local docker_cmd="$2"
   local ref="$3"
   local msg
+  docker_cmd="${docker_cmd/--memory=/ -v \"${BLOCK_HOST_TOOLCHAIN_PROJECT_TMP_ROOT}:${BLOCK_HOST_TOOLCHAIN_PROJECT_TMP_ROOT}\" --memory=}"
   # This message embeds shell examples with literal placeholders and escaped quotes.
   # shellcheck disable=SC1083,SC2140
   msg="BLOCKED: direct \`${tool}\` invocation is not allowed on the host.
@@ -96,7 +97,8 @@ to a temp volume, never into the project tree. Use the pattern:
   [ -n "\$TMPDIR" ] && TMP_ROOT="\$TMPDIR"
   mkdir -p "\$TMP_ROOT/{project_org}/{internal_name}/runs"
   \$(mktemp -d "\$TMP_ROOT/{project_org}/{internal_name}/runs/{internal_name}-XXXXXX")
-and mount it as an additional -v flag. See ~/.codex/memory/tempdir_conventions.md
+The suggested Docker command already mounts the stable project temp root at
+the same path. See ~/.codex/memory/tempdir_conventions.md
 "
   if [[ -n "$ref" ]]; then
     msg="${msg}
@@ -410,6 +412,8 @@ BLOCK_HOST_TOOLCHAIN_CWD="$(printf '%s' "$BLOCK_HOST_TOOLCHAIN_INPUT" | __extrac
 BLOCK_HOST_TOOLCHAIN_PROJECT_DIR="$(spec_guard_find_repo_root "$BLOCK_HOST_TOOLCHAIN_CWD" 2>/dev/null || true)"
 [[ -z "$BLOCK_HOST_TOOLCHAIN_PROJECT_DIR" ]] && BLOCK_HOST_TOOLCHAIN_PROJECT_DIR="$BLOCK_HOST_TOOLCHAIN_CWD"
 BLOCK_HOST_TOOLCHAIN_PROJECT_NAME="${BLOCK_HOST_TOOLCHAIN_PROJECT_DIR##*/}"
+BLOCK_HOST_TOOLCHAIN_PROJECT_ORG="$(basename -- "${BLOCK_HOST_TOOLCHAIN_PROJECT_DIR%/*}")"
+BLOCK_HOST_TOOLCHAIN_PROJECT_TMP_ROOT="${TMPDIR:-${HOME}/.local/tmp}/${BLOCK_HOST_TOOLCHAIN_PROJECT_ORG}/${BLOCK_HOST_TOOLCHAIN_PROJECT_NAME}"
 
 # script-collection / spec-collection projects are exempt from the
 # Docker-only Build & Execution requirement entirely (home/AGENTS.md); skip
@@ -520,9 +524,9 @@ case "$BLOCK_HOST_TOOLCHAIN_FIRST_BASE" in
     --name \"${BLOCK_HOST_TOOLCHAIN_PROJECT_NAME}-\$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \\n' | cut -c1-8)\" \\
     --memory=\"${BLOCK_HOST_TOOLCHAIN_DOCKER_MEM}\" --cpus=\"${BLOCK_HOST_TOOLCHAIN_DOCKER_CPUS}\" \\
     -v \"\$PWD\":/app \\
-    -v \"\${BLOOD_PKG_CACHE:-\${TMPDIR:-\${HOME}/.local/tmp}/${BLOCK_HOST_TOOLCHAIN_PROJECT_ORG}/${BLOCK_HOST_TOOLCHAIN_PROJECT_NAME}/blood/cache}\":/blood-cache \\
+    -v \"\${BLOOD_CACHE:-\${TMPDIR:-\${HOME}/.local/tmp}/${BLOCK_HOST_TOOLCHAIN_PROJECT_ORG}/${BLOCK_HOST_TOOLCHAIN_PROJECT_NAME}/blood/pkgs}\":\"\${BLOOD_CACHE:-\${TMPDIR:-\${HOME}/.local/tmp}/${BLOCK_HOST_TOOLCHAIN_PROJECT_ORG}/${BLOCK_HOST_TOOLCHAIN_PROJECT_NAME}/blood/pkgs}\" \\
     -w /app \\
-    -e BLOOD_PKG_CACHE=/blood-cache \\
+    -e BLOOD_PKG_CACHE=\"\${BLOOD_CACHE:-\${TMPDIR:-\${HOME}/.local/tmp}/${BLOCK_HOST_TOOLCHAIN_PROJECT_ORG}/${BLOCK_HOST_TOOLCHAIN_PROJECT_NAME}/blood/pkgs}\" \\
     $(__toolchain_image "casjaysdev/blood:latest" "$BLOCK_HOST_TOOLCHAIN_PROJECT_DIR") \\
     ${CMD}"
     __block "$BLOCK_HOST_TOOLCHAIN_FIRST_BASE" "$BLOCK_HOST_TOOLCHAIN_DOCKER_CMD" "~/.codex/memory/blood_conventions.md"

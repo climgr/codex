@@ -225,12 +225,14 @@ if [ "$CODEX_GATE_STATUS" -eq 0 ]; then
       CODEX_GATE_MARKER_DIR="${TMPDIR:-/tmp}/codex-hooks/test-lint-guard/$CODEX_GATE_SESSION_ID"
       if { [ "$CODEX_GATE_KIND" = "test" ] || [ "$CODEX_GATE_KIND" = "both" ]; } \
         && ! grep -qxF -- "$CODEX_GATE_PROJECT" "$CODEX_GATE_MARKER_DIR/test" 2>/dev/null; then
-        printf 'The test command completed but did not produce a valid test-gate marker for this project.\n' >&2
+        printf 'The test command completed but did not produce the test marker for this session and project.\n' >&2
+        printf '  Expected: %s/test containing %s\n' "$CODEX_GATE_MARKER_DIR" "$CODEX_GATE_PROJECT" >&2
         CODEX_GATE_STATUS=1
       fi
       if { [ "$CODEX_GATE_KIND" = "lint" ] || [ "$CODEX_GATE_KIND" = "both" ]; } \
         && ! grep -qxF -- "$CODEX_GATE_PROJECT" "$CODEX_GATE_MARKER_DIR/lint" 2>/dev/null; then
-        printf 'The lint command completed but did not produce a valid lint-gate marker for this project.\n' >&2
+        printf 'The lint command completed but did not produce the lint marker for this session and project.\n' >&2
+        printf '  Expected: %s/lint containing %s\n' "$CODEX_GATE_MARKER_DIR" "$CODEX_GATE_PROJECT" >&2
         CODEX_GATE_STATUS=1
       fi
     fi

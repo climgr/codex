@@ -199,13 +199,15 @@ Alpine-based images (`alpine`, `python:alpine`, `node:alpine`) provide BusyBox
 with `apk add --no-cache bash`. A one-line POSIX `sh -c` check needs neither.
 Choose the test image for the interpreter its scripts need.
 
-> **Go, Rust, and Android projects default to no `docker/Dockerfile.build`.** For Go use `casjaysdev/go:latest` directly; for Rust use `casjaysdev/rust:latest` directly; for Android use `casjaysdev/android:latest` directly. Exceptions: an image declared in IDEA.md/SPEC.md/AI.md wins; if `docker/Dockerfile.build` exists (genuine custom need, `FROM` the casjaysdev image), use its `:build` image like any other language.
+> **Go, Rust, Android, and Blood projects default to no `docker/Dockerfile.build`.** For Go use `casjaysdev/go:latest` directly; for Rust use `casjaysdev/rust:latest` directly; for Android use `casjaysdev/android:latest` directly; for Blood use `casjaysdev/blood:latest` directly. Exceptions: an image declared in IDEA.md/SPEC.md/AI.md wins; if `docker/Dockerfile.build` exists (genuine custom need, `FROM` the matching casjaysdev image), use its `:build` image like any other language.
 
 For all other languages: before running any build, test, lint, or tool command, check whether the project has a `docker/Dockerfile.build`. If it does, the project ships a toolchain image tagged `{project_org}/{project_name}:build` (typically `ghcr.io/{org}/{name}:build`). Pull and run inside that image — never on the host, never in a generic `node:alpine` / `python:alpine` container. Generic alpine variants are only a fallback for projects without `docker/Dockerfile.build`.
 
 If the image is not in the registry, do not build it inline — stop and tell the user to trigger `build-toolchain.yml` via `workflow_dispatch`.
 
-**Bootstrap order** — when adding `docker/Dockerfile.build` to a non-Go/Rust/Android project: commit it alone first, trigger `build-toolchain.yml` via `workflow_dispatch`, verify the image is in the registry, then commit `ci.yml`/`release.yml`. Never commit a CI workflow that uses the build image before the image exists.
+**Exposed host ports — use the range for the project kind:** `64000`–`64999` for Go/Rust/Blood template projects, `63000`–`64999` for composemgr stacks, and `62000`–`64999` otherwise. Pick a random port within that range with `__random_port`.
+
+**Bootstrap order** — when adding `docker/Dockerfile.build` to a non-Go/Rust/Android/Blood project: commit it alone first, trigger `build-toolchain.yml` via `workflow_dispatch`, verify the image is in the registry, then commit `ci.yml`/`release.yml`. Never commit a CI workflow that uses the build image before the image exists.
 
 ## Docker Run Conventions
 
@@ -222,7 +224,7 @@ If the image is not in the registry, do not build it inline — stop and tell th
 
 **Internal (container-to-container) ports — keep the standard port.** Services that are never exposed to the host (databases, caches, internal APIs, message queues) use their canonical port on the container network (`5432`, `3306`, `6379`, `5672`, etc.). No host binding, no random port.
 
-**Exposed (host-facing) ports — always use a random port in the `62000`–`64999` range.** This applies to any service with a `ports:` mapping to the host: HTTP/HTTPS apps, reverse proxies, admin UIs, and any other endpoint a browser or external tool connects to directly.
+**Exposed (host-facing) ports — use a random port in the range for the project kind listed above.** This applies to any service with a `ports:` mapping to the host: HTTP/HTTPS apps, reverse proxies, admin UIs, and any other endpoint a browser or external tool connects to directly.
 
 - Bind to `172.17.0.1:{random_port}:{internal_port}` (Docker bridge gateway). Never `0.0.0.0`, `localhost`, or `127.0.0.x` — `0.0.0.0` exposes to all interfaces; `127.0.0.x` is host-only and excludes container-to-host reach.
 - Pick the port at runtime using `__random_port`. When the port must survive between runs — save it to the project's config file on first generation and reload on subsequent runs. Use `__save_credential` / `__load_credential` for `KEY=VALUE` stores.

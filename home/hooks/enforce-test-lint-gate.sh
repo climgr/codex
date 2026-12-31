@@ -398,7 +398,9 @@ for target in targets:
     manifests_present = has_any_manifest(project)
     missing = []
     if not marked(os.path.join(marker_dir, "test"), project):
-        missing.append("test gate")
+        missing.append(
+            f"test gate (expected {os.path.join(marker_dir, 'test')} to contain {project})"
+        )
     # Every manifest language has a documented lint gate — direct primary-
     # session commands such as shellcheck, go vet/golangci-lint, cargo clippy,
     # `npm run lint` for Node/TS
@@ -412,7 +414,9 @@ for target in targets:
         has_defined_lint_target
         and not marked(os.path.join(marker_dir, "lint"), project)
     ):
-        missing.append("lint gate")
+        missing.append(
+            f"lint gate (expected {os.path.join(marker_dir, 'lint')} to contain {project})"
+        )
     if missing:
         blocked.append(f"{project}: {' and '.join(missing)} has not run (and passed) this session")
 

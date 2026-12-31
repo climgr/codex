@@ -37,20 +37,20 @@ All Docker assets live under `docker/`. Never in the repo root — that is a for
 2. **`docker/Dockerfile.build` exists** → use `{project_org}/{project_name}:build`
 3. **Language table default** below
 
-**Go, Rust, and Android default to NO `docker/Dockerfile.build`.** The maintained casjaysdev images cover virtually every need. A `Dockerfile.build` is allowed ONLY when the casjaysdev image genuinely cannot satisfy the need — proprietary SDK, vendor toolchain, exotic system libraries, exotic pinned NDK — and then it MUST be `FROM casjaysdev/go:latest` / `FROM casjaysdev/rust:latest` / `FROM casjaysdev/android:latest`: extend the maintained image, never replace it. Document the reason in a comment at the top of `Dockerfile.build`.
+**Go, Rust, Android, and Blood default to NO `docker/Dockerfile.build`.** The maintained casjaysdev images cover virtually every need. A `Dockerfile.build` is allowed ONLY when the casjaysdev image genuinely cannot satisfy the need — proprietary SDK, vendor toolchain, exotic system libraries, exotic pinned NDK — and then it MUST be `FROM casjaysdev/go:latest` / `FROM casjaysdev/rust:latest` / `FROM casjaysdev/android:latest` / `FROM casjaysdev/blood:latest`: extend the maintained image, never replace it. Document the reason in a comment at the top of `Dockerfile.build`.
 
 **All other languages:** use the maintained per-language image unless the project has a specific need that the standard image cannot meet.
 
 | Language | Use this image | Notes |
 |----------|---------------|-------|
-| Blood | `casjaysdev/blood:latest` | Blood compiler and standard library; never use a host toolchain or add `docker/Dockerfile.build`. |
+| Blood | `casjaysdev/blood:latest` | Blood compiler and standard library; never use a host toolchain; a custom build image is allowed only for a genuine need and must extend this image. |
 | Go | `casjaysdev/go:latest` | Alpine; latest stable Go; goreleaser, golangci-lint, staticcheck, gofumpt, gotestsum, ko, air, buf, goose, goimports, stringer, gopls, govulncheck, go-licenses, cyclonedx-gomod, dlv, gops, benchstat, wire, mockgen, protoc-gen-go, protoc-gen-go-grpc pre-installed; `CGO_ENABLED=0`; `GOFLAGS=-buildvcs=false`; `GOTOOLCHAIN=auto`; `GOTELEMETRY=off`. **Default: no `docker/Dockerfile.build`** — genuine custom need only, and then `FROM casjaysdev/go:latest`. |
 | Rust | `casjaysdev/rust:latest` | Alpine; stable + nightly; rustfmt, clippy, rust-src, rust-analyzer, llvm-tools-preview, miri; C/C++ toolchain (clang, lld, cmake, gdb); mingw-w64-gcc; zig; binaryen; 30+ cross-compile targets (musl/glibc Linux, Windows GNU, macOS, FreeBSD, WASM, embedded ARM/RISC-V, Android); cargo-binstall; 40+ cargo tools (cargo-audit, cargo-deny, cargo-tarpaulin, cargo-llvm-cov, sccache, cargo-zigbuild, wasm-pack, cargo-nextest, cargo-release, cargo-dist, cargo-deb, and more); shellcheck, shfmt. **Default: no `docker/Dockerfile.build`** — genuine custom need only, and then `FROM casjaysdev/rust:latest`. |
 | Android | `casjaysdev/android:latest` | Android SDK + build-tools, Gradle, JDK 17, lint tooling, `kotlinc`, `gh`, `tea`, `shellcheck`, `shfmt` pre-installed; image variables include `JAVA_HOME`, `ANDROID_SDK_ROOT`/`ANDROID_HOME`, `ANDROID_CMDLINE_TOOLS_VERSION`, `ANDROID_CMDLINE_TOOLS_ARM64_VERSION`, `ANDROID_PLATFORM_VERSIONS`, `ANDROID_BUILD_TOOLS_VERSION`, `ANDROID_NDK_VERSION`, `ANDROID_CMAKE_VERSION`, `GRADLE_VERSION`, `GRADLE_USER_HOME`, and `KOTLIN_VERSION`. `ANDROID_HOME` is preset — never volume-mount over `/opt/android-sdk`; source → `/workspace`, `GRADLE_USER_HOME=/workspace/.gradle`. **Default: no `docker/Dockerfile.build`** — genuine custom need only (e.g. exotic pinned NDK, proprietary vendor SDK), and then `FROM casjaysdev/android:latest`. |
 | Node / TypeScript | `node:alpine` | Official Alpine image — add project tools via `npm ci` inside the container |
 | Python | `python:alpine` | Official Alpine image; use `python:slim-bookworm` (Debian slim) when a native-dep package fails to build on musl |
 | Other | Official Alpine image where one exists, then official Debian slim | Never use a `:latest` Ubuntu or full Debian image |
-| Custom need | `docker/Dockerfile.build` | Only when the above options are genuinely insufficient — e.g. a proprietary SDK, a tool with no Alpine/official image, or a multi-language toolchain. **Go/Rust/Android: genuine custom need only, and always `FROM` the casjaysdev image.** |
+| Custom need | `docker/Dockerfile.build` | Only when the above options are genuinely insufficient — e.g. a proprietary SDK, a tool with no Alpine/official image, or a multi-language toolchain. **Go/Rust/Android/Blood: genuine custom need only, and always `FROM` the casjaysdev image.** |
 
 Never use a language-specific image (`casjaysdev/go`, `casjaysdev/rust`, etc.) for a project that is not written in that language.
 
@@ -158,7 +158,7 @@ ARG COMMIT_ID
 ARG LICENSE=GPL-3.0-or-later
 ```
 
-**No `LABEL` blocks in the Dockerfile.** Metadata is applied as OCI annotations at build time — see [OCI Annotations](#oci-annotations) below. `LABEL` applies only to the individual per-platform image layer; multiarch manifest indexes do not inherit labels, so they appear missing on multiarch pulls. Annotations are the correct mechanism for multiarch image metadata.
+**No `LABEL` blocks in the Dockerfile** (Docker image repositories under `dockersrc/*` and `casjaysdevdocker/*` follow their own `AI.md`, which uses `LABEL` and retires `base.name` and `schema-version`). Metadata is applied as OCI annotations at build time — see [OCI Annotations](#oci-annotations) below. `LABEL` applies only to the individual per-platform image layer; multiarch manifest indexes do not inherit labels, so they appear missing on multiarch pulls. Annotations are the correct mechanism for multiarch image metadata.
 
 ## OCI Annotations
 
@@ -551,6 +551,8 @@ networks:
 - **Vhost directory** — `vhosts.d` if it exists (`/etc/nginx/vhosts.d`, `/etc/httpd/conf/vhosts.d`); otherwise the distro's layout (Debian/Ubuntu nginx: `sites-available/{fqdn}.conf` plus a symlink in `sites-enabled/`).
 
 ### Deployment Compose (third-party services, e.g. composemgr)
+
+**A composemgr stack repository follows its own `AI.md` (`claudemgr/docker/COMPOSEMGR.md`) instead of this section:** one `docker-compose.yaml`, no `labels:` block unless asked for, a stack-private network, published ports from `63000`–`64999`, `app.env.sample`, no CI and no Dockerfile.
 
 For deploying an external service rather than your own built image. **Three separate, standalone files — never one file with conditional network membership.** Each file is a complete compose stack a user runs on its own; they are deployment-mode alternatives, not layers meant to be combined with `-f`. Reference layout: `composemgr/template`.
 

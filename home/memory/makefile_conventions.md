@@ -8,7 +8,7 @@ type: user
 
 - **`.PHONY` is mandatory** — declare every non-file target; prevents collision with files of the same name
 - **Never hardcode `PROJECT_NAME` or `PROJECT_ORG`** — IDEA.md project variables, then the git remote, then the directory path
-- **`VERSION` for local builds only** — explicit `VERSION` env (user override, AI never sets it) > non-empty `release.txt` > 7-character commit id inside Git or UTC build timestamp outside Git; freeze the resolved value once with `VERSION := $(VERSION)`; never hardcode; CI never uses the Makefile or `release.txt`; see `~/.codex/memory/version_conventions.md`
+- **`VERSION` for local builds only** — explicit `VERSION` env (user override, AI never sets it) > non-empty `release.txt` > 7-character commit id inside Git or `devel` outside Git; Go, Rust, Blood and Android template projects instead use a UTC build timestamp and freeze the resolved value once; never hardcode; CI never uses the Makefile or `release.txt`; see `~/.codex/memory/version_conventions.md`
 - **`@` prefix suppresses echo** — every recipe line that is not intentional debug output uses `@`
 - **`help` is the default goal** (`.DEFAULT_GOAL := help`) — `make` alone prints the help screen
 - **Never used in CI** — workflows run explicit commands with all env vars set; they do not call `make`
@@ -29,9 +29,8 @@ ifeq ($(PROJECT_ORG),)
 PROJECT_ORG := $(shell git remote get-url origin 2>/dev/null | sed -E 's|.*/([^/]+)/[^/]+$$|\1|' || basename "$$(dirname "$$(pwd)")")
 endif
 
-# Local builds only: VERSION env (user override, AI never sets it) > non-empty release.txt > short commit id, UTC build timestamp outside Git
-VERSION       ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || date -u +%Y%m%d%H%M; fi)
-VERSION       := $(VERSION)
+# Local builds only: VERSION env (user override, AI never sets it) > non-empty release.txt > short commit id, or `devel` outside Git
+VERSION       ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || echo devel; fi)
 BUILD_EPOCH   := $(shell date -u +%s)
 BUILD_DATE    := $(shell date -u -d @$(BUILD_EPOCH) +"%Y-%m-%dT%H:%M:%SZ")
 COMMIT_ID     := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo "N/A")
@@ -42,6 +41,8 @@ PLATFORMS     ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 - `BUILD_EPOCH` is captured ONCE; `BUILD_DATE` (RFC 3339 UTC) is derived from it, never captured independently
 - `PLATFORMS` is space-separated (consumed by shell for-loops) across 8 OS/arch pairs: linux, darwin, windows, freebsd x amd64, arm64
 - `OFFICIAL_SITE` comes from the first line of `site.txt` (URL only), else the env var, else empty — unset means unset: never inferred, never an invented or `example.com` value
+
+Go, Rust, Blood and Android template projects replace `echo devel` with `date -u +%Y%m%d%H%M` and add `VERSION := $(VERSION)` so every target in one run uses the same value.
 
 Use `:=` (immediate) for shell-computed values — evaluated once at parse time.
 Use `?=` for overridable variables — allows `make build VERSION=1.2.3-rc1` or `make docker PLATFORMS=linux/amd64`.

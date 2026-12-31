@@ -333,19 +333,35 @@ def unwrap(argv):
                     "--platform",
                 }
                 index = 0
+                entrypoint = None
+                image = ""
                 while index < len(rest):
                     token = rest[index]
                     if token == "--":
                         index += 1
                         break
                     if token in value_flags:
+                        if token == "--entrypoint" and index + 1 < len(rest):
+                            entrypoint = rest[index + 1]
                         index += 2
+                    elif token.startswith("--entrypoint="):
+                        entrypoint = token.split("=", 1)[1]
+                        index += 1
                     elif token.startswith("-"):
                         index += 1
                     else:
+                        image = token
                         index += 1
                         break
-                return unwrap(rest[index:])
+                if not image and index < len(rest):
+                    image = rest[index]
+                    index += 1
+                command = rest[index:]
+                if entrypoint:
+                    command = shlex.split(entrypoint) + command
+                elif image.rsplit("/", 1)[-1].split("@", 1)[0].split(":", 1)[0] == "actionlint":
+                    command = ["actionlint"] + command
+                return unwrap(command)
             if subcommand == "exec":
                 index = 0
                 while index < len(rest) and rest[index].startswith("-"):

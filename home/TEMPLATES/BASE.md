@@ -193,7 +193,7 @@ Update these when their subject changes:
 | Build | Build the artifact inside Docker; confirm exit 0 and artifact is produced |
 | Bug fix | Reproduce the bug first, then verify the fix makes it disappear |
 | Configuration | Start with the new config; verify defaults; verify validation rejects bad input |
-| CI/CD | Run the workflow on a branch; verify each job's exit status |
+| CI/CD | Run the workflow (push to `main` or manual dispatch; no branch is pushed for it); verify each job's exit status |
 | Documentation | Render locally; verify links and code samples work |
 
 **Iteration rules:**
@@ -376,7 +376,7 @@ Config canon: `server.yml` (the base), `server.d/*.yml` drop-ins that override i
 
 1. `VERSION` environment variable, only when the user sets it; AI never sets it
 2. `release.txt`, when present and non-empty
-3. Otherwise the devel rule: the 7-character commit id, or the UTC build timestamp (`date -u +%Y%m%d%H%M`) outside a Git checkout
+3. Otherwise the devel rule: the short commit id, or `devel` outside a git checkout
 
 ## `release.txt` (Optional)
 

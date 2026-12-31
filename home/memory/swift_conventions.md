@@ -39,8 +39,7 @@ ifeq ($(PROJECT_ORG),)
 PROJECT_ORG := $(shell git remote get-url origin 2>/dev/null | sed -E 's|.*/([^/]+)/[^/]+$$|\1|' || basename "$$(dirname "$$(pwd)")")
 endif
 
-VERSION    ?= $(shell cat release.txt 2>/dev/null || date -u +%Y%m%d%H%M)
-VERSION := $(VERSION)
+VERSION    ?= $(shell cat release.txt 2>/dev/null || echo "devel")
 BUILD_DATE := $(shell date +"%a %b %d, %Y at %H:%M:%S %Z")
 COMMIT_ID  := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo "N/A")
 
@@ -83,7 +82,7 @@ SWIFT_DOCKER := docker run --rm \
 	swift:slim
 ```
 
-- Official `swift:slim` image for the toolchain build stage; `swiftlint` must be installed into the same image via a `Dockerfile.build` layer (`apt-get install -y swiftlint` on `swift:slim`'s Ubuntu base) since it's not bundled — this is the one narrow case where a `Dockerfile.build` `FROM swift:slim` is warranted for a non-Go/Rust/Android language
+- Official `swift:slim` image for the toolchain build stage; `swiftlint` must be installed into the same image via a `Dockerfile.build` layer (`apt-get install -y swiftlint` on `swift:slim`'s Ubuntu base) since it's not bundled — this is the one narrow case where a `Dockerfile.build` `FROM swift:slim` is warranted for a non-Go/Rust/Android/Blood language
 - `SWIFT_CACHE` uses `?=` so host env vars are honored; mounting SwiftPM's cache dir persists resolved packages across runs
 - Every target using `SWIFT_DOCKER` must `@mkdir -p $(SWIFT_CACHE)` first
 - Never run `swift`/`swiftlint` directly on host — always via `make`
