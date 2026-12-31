@@ -98,7 +98,7 @@ Applies to: native windowed applications on Linux, macOS, Windows.
 
 ### GUI verification
 
-Verify GUI startup, layout, resizing, input, and theme in a container or Incus VM on a virtual display for both backends. X11 uses Xvfb, xdotool for resizing and geometry, and ImageMagick `import -window root` for screenshots. Wayland uses `sway` with `WLR_BACKENDS=headless`, `WLR_RENDERER=pixman`, and `WLR_LIBINPUT_NO_DEVICES=1` in a `--cap-add SYS_NICE` container; use `swaymsg resize set`, inspect `swaymsg -t get_tree`, and capture with `grim`. Use software rendering (`mesa-dri-gallium` and `mesa-vulkan-swrast` on Alpine; `libgl1-mesa-dri` and `mesa-vulkan-drivers` on Debian). Assert geometry after each resize and inspect screenshots. Report real GPU and macOS/Windows window-system verification as outside this check.
+Verify GUI startup, layout, resizing, input, and theme in a container or Incus VM on a virtual display for both backends. X11 uses Xvfb, xdotool for resizing and geometry, and ImageMagick `import -window root` for screenshots. Wayland uses `sway` with `WLR_BACKENDS=headless`, `WLR_RENDERER=pixman`, and `WLR_LIBINPUT_NO_DEVICES=1` in a `--cap-add SYS_NICE` container; use `swaymsg resize set`, inspect `swaymsg -t get_tree`, and capture with `grim`. Use software rendering (Alpine `mesa-dri-gallium`, `mesa-vulkan-swrast`; Debian `libgl1-mesa-dri`, `mesa-vulkan-drivers`); the `casjaysdev/{go,rust,blood}` toolchain images include these tools, and install any missing tool in the disposable test container. Assert geometry after each resize and inspect screenshots. Report real GPU and macOS/Windows window-system verification as outside this check.
 
 ### Platform behavior
 | Platform | Expected |

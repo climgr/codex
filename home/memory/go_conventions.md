@@ -42,8 +42,9 @@ ifeq ($(INTERNAL_NAME),)
 INTERNAL_NAME := $(PROJECT_NAME)
 endif
 
-# Local builds only: VERSION env (user override, AI never sets it) > non-empty release.txt > devel rule (short commit id, "devel" outside git)
-VERSION       ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || echo devel; fi)
+# Local builds only: VERSION env (user override, AI never sets it) > non-empty release.txt > short commit id, UTC build timestamp outside Git
+VERSION       ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || date -u +%Y%m%d%H%M; fi)
+VERSION       := $(VERSION)
 BUILD_EPOCH   := $(shell date -u +%s)
 BUILD_DATE    := $(shell date -u -d @$(BUILD_EPOCH) +"%Y-%m-%dT%H:%M:%SZ")
 COMMIT_ID     := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo "N/A")
@@ -123,6 +124,12 @@ Six targets (`build`, `test`, `release`, `docker`, `clean`, `help`) — DO NOT A
 | `freebsd` | `arm64` | `{name}-freebsd-arm64` |
 
 Schema: **`{project_name}-{GOOS}-{GOARCH}`** — windows appends `.exe`. macOS is always `darwin`, never `macos`. The host-platform binary (no suffix) is also built: `{project_name}` (or `{project_name}.exe` on Windows host).
+
+### Binaries by project shape
+
+- **Application**: `{project_name}` only; CLI and TUI are surfaces of it, never a `-cli` artifact.
+- **Server / API**: server `{project_name}` and client `{project_name}-cli`; add `{project_name}-agent` only when IDEA.md declares it.
+- **Hybrid**: one program, `{project_name}`, provides CLI, TUI, and the full server in one static binary and process; no `-cli` client, `src/client/`, or separate server build. Add `{project_name}-agent` only when IDEA.md declares `Component: agent`; a declared GUI is a separate `{project_name}-gui-{GOOS}-{GOARCH}` build of the same program.
 
 ## Toolchain Image Capabilities — `casjaysdev/go:latest`
 
@@ -545,4 +552,4 @@ The named volume is shared across all Go projects on the same machine — this i
 
 ## Version Source
 
-`release.txt` is the optional local-build version file — single line, semver (e.g. `0.1.0`). Only the Makefile reads it, for local builds, when present and non-empty; empty or missing means the devel rule (short commit id, `devel` outside git), and an explicit `VERSION` env var (user only, AI never sets it) overrides it. CI never reads it. Never hardcode the version in the Makefile.
+`release.txt` is the optional local-build version file — single line, semver (e.g. `0.1.0`). Only the Makefile reads it, for local builds, when present and non-empty; empty or missing means a 7-character commit id inside Git or a UTC timestamp outside Git. An explicit `VERSION` env var (user only, AI never sets it) overrides it. CI never reads it. Never hardcode the version in the Makefile.

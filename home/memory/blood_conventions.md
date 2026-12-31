@@ -27,6 +27,9 @@ Use `casjaysdev/blood:latest`, never the host, and do not add `docker/Dockerfile
 
 The gate is `blood check`, `blood lint` and `blood test`, all in the image (`make test`).
 
+- **Server / API**: server `{project_name}` and client `{project_name}-cli`, plus `{project_name}-agent` only when IDEA.md declares it.
+- **Hybrid**: one executable, `{project_name}` (CLI, TUI, and full server); no `-cli` client. The only second program is `{project_name}-agent` (`src/agent/main.blood`), only when IDEA.md declares `Component: agent`; a declared GUI is a separate artifact of the same program.
+
 - Package cache: `BLOOD_PKG_CACHE ?= $(PROJECT_TMP_DIR)/blood/cache`, mounted at `/blood-cache`; never mount over the compiler or standard library.
 - Output goes to `$PROJECT_TMP_DIR/blood/{bin,release}` with an explicit `-o`; produced binaries run only in a container or VM.
 

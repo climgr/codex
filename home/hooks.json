@@ -45,6 +45,11 @@
           },
           {
             "type": "command",
+            "command": "bash \"$HOME/.codex/hooks/spec-guard-mark.sh\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
             "command": "python3 \"$HOME/.codex/pretool-hook-result.py\" no-read-gitcommit.sh 9 -- bash \"$HOME/.codex/hooks/no-read-gitcommit.sh\"",
             "timeout": 10
           }

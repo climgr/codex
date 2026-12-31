@@ -18,7 +18,7 @@
 # @@sudo/root        :  no
 # @@Template         :  shell/sh
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
+# shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2034,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 APPNAME="${0##*/}"
 VERSION="202605121722-git"
@@ -36,7 +36,7 @@ fi
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # check for command
 __cmd_exists() { command -v "$1" >/dev/null 2>&1; }
-__function_exists() { case "$(type "$1" 2>/dev/null)" in *function*) return 0 ;; *) return 1 ;; esac; }
+__function_exists() { case "$(type "$1" 2>/dev/null)" in *function*) return 0 ;; *) return 1 ;; esac }
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # custom functions
 __git_clone() { git clone "$1" "$2" -q; }

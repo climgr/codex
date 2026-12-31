@@ -79,8 +79,9 @@ INTERNAL_NAME := $(shell sed -n 's/^internal_name:[[:space:]]*//p' IDEA.md 2>/de
 ifeq ($(INTERNAL_NAME),)
 INTERNAL_NAME := $(PROJECT_NAME)
 endif
-# Local builds only: VERSION env (user override, AI never sets it) > non-empty release.txt > devel rule (short commit id, "devel" outside git)
-VERSION       ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || echo devel; fi)
+# Local builds only: VERSION env (user override, AI never sets it) > non-empty release.txt > short commit id, UTC build timestamp outside Git
+VERSION       ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || date -u +%Y%m%d%H%M; fi)
+VERSION       := $(VERSION)
 COMMIT_ID     := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo "N/A")
 BUILD_EPOCH   := $(shell date -u +%s)
 OFFICIAL_SITE := $(shell [ -f site.txt ] && head -n 1 site.txt || echo "$${OFFICIAL_SITE:-}")
@@ -201,6 +202,12 @@ Schema: **`{project_name}-{os}-{arch}`** where:
 - OS: `linux` / `darwin` / `windows` / `freebsd` (Go terms — macOS is `darwin`, never `macos`)
 - Arch: `amd64` / `arm64` (Go terms — never `x86_64` or `aarch64` in artifact names)
 - Windows appends `.exe`
+
+### Binaries by project shape
+
+- **Application**: `{project_name}` only; CLI and TUI are surfaces of it, never a `-cli` artifact.
+- **Server / API**: server `{project_name}` and client `{project_name}-cli`; add `{project_name}-agent` only when IDEA.md declares it.
+- **Hybrid**: one program, `{project_name}`, provides CLI, TUI, and the full server in one static binary and process; no `-cli` client or separate server build. Add `{project_name}-agent` only when IDEA.md declares `Component: agent`; a declared GUI is an extra `{project_name}-gui-{os}-{arch}` build of the same program.
 
 All seven targets cross-compile inside `casjaysdev/rust:latest`. A BSD artifact may link the base libc dynamically where the image has no static libraries for it; a BSD target the image cannot link is built and tested inside a QEMU/KVM guest of that BSD, never on the host.
 
@@ -481,6 +488,7 @@ A GUI loads system graphics libraries at run time, so it is never part of a stat
 - Windows: static CRT via MinGW GNU targets (`x86_64-pc-windows-gnu`, `aarch64-pc-windows-gnullvm`) — `casjaysdev/rust:latest` ships no MSVC toolchain, so `*-pc-windows-msvc` is not buildable in the standard image
 - macOS: link against system frameworks — no dylib vendoring. The build image ships no Apple SDK; it stubs `AppKit`, `ApplicationServices`, `Carbon`, `CoreFoundation`, `CoreGraphics`, `CoreText`, `CoreVideo`, `Foundation`, `IOKit`, `Metal`, `OpenDirectory`, `OpenGL`, `QuartzCore`, `Security`, `SystemConfiguration` and `libobjc` under its `SDKROOT`. A crate that compiles Objective-C cannot build. Another framework or symbol fails at link: add it to the image stubs or drop the crate.
 - `strip = true` in release profile handles symbol stripping
+- **Static linkage inspection per release target**: Linux musl uses `llvm23-readobj --program-headers --dynamic-table` and must show no `PT_INTERP` or `DT_NEEDED`; macOS uses `llvm23-otool -L` and may list only Apple frameworks and system dylibs; FreeBSD may list only the documented base libraries; Windows uses `llvm23-objdump -p` and may list only system DLLs.
 
 ## Linting & Formatting
 

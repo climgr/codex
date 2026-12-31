@@ -9,11 +9,13 @@ type: user
 | Scenario | Database | Rationale |
 |----------|----------|-----------|
 | Single-node server | **SQLite** — `{db_dir}/server.db` | Zero-config, embedded, no separate process |
-| Cluster / multi-node | **PostgreSQL** | Shared state across nodes requires remote DB |
+| API or HYBRID, single instance | SQLite or one remote database: libSQL/Turso, PostgreSQL, MySQL/MariaDB, or MSSQL | One application instance connects to one database server; this is not app-node clustering |
+| SERVER with DB clustering | One configured primary plus optional remote members from the supported drivers | Database failover is independent from application Cluster Mode |
+| Cluster / multi-node without DB clustering | **PostgreSQL** | Shared state across nodes requires a remote DB |
 | CLI tool (local state) | SQLite | Same zero-config advantage |
 | Library / package | None (caller provides) | Libraries must not own a database |
 
-SQLite is the default. Switch to PostgreSQL only when multi-node cluster support is needed. Document the choice in `{project_dir}/IDEA.md`.
+SQLite is the default. Document the selected database and topology in `{project_dir}/IDEA.md`. API and HYBRID projects may use exactly one local SQLite or remote database; they remain single-instance applications. SERVER projects may configure optional `db.cluster` database failover independently of app-node count. SQLite may be a local mirror but never a cluster member; libSQL may receive copies but is never promoted. The primary is the only writer. Failover selects a healthy, synchronized member with the highest applied sequence, ties resolved by configured order. Asynchronous replication may lose writes since the last copy. Keep driver/member keys and topology details in the applicable template spec.
 
 ---
 
@@ -211,11 +213,11 @@ Fixes `database is locked` (`SQLITE_BUSY`). Applies to every SQLite file the app
 
 ## Connection Strings
 
-The database and cache each accept ONE full URL: `server.database.url` and `server.cache.url`.
+The database and cache each accept ONE full URL: `db.url` and `db.cache.url`.
 
 - Remote drivers map `INTEGER` to `BIGINT`, never `INT`, to avoid the year-2038 limit. `TIMESTAMP` must not map to a MySQL or MariaDB `TIMESTAMP` column; use `DATETIME`. Unit tests round-trip the 64-bit epoch values `2147483647`, `2147483648`, `2208988800`, and `253402207200` (`9999-12-30T22:00:00Z`, the largest instant every supported timestamp type holds). `tests/database_compatibility.sh` checks each SQL driver quarterly and on a driver or schema change, using disposable local databases without credentials, never from `run_tests.sh`.
 - `DATABASE_URL`, `CACHE_URL`, the separate `DB_*` / `CACHE_*` variables (`DB_TYPE` replaces the deprecated `DATABASE_DRIVER`; `DB_TOKEN` is the libSQL auth token, saved to `secrets.yml`, used only by `libsql`) are first-run (init-only) seeds and are ignored afterwards; the URL wins over the separate variables
-- The URL scheme picks the driver: `sqlite` (file path) or `libsql`/`turso` (remote) for API and HYBRID projects (single-instance scope: no PostgreSQL, MySQL or MongoDB); SERVER projects add the remote SQL drivers their template lists; cache: `valkey`/`redis`
+- The URL scheme picks the driver: API and HYBRID projects can use `sqlite` (file path) or one remote `libsql`/`turso`, `postgres`, `mysql`/`mariadb`, or `mssql` database; they remain single-instance. SERVER projects use the SQL drivers listed by their template and may configure `db.cluster` as specified above. Cache: `valkey`/`redis`.
 - TLS is on only when the URL asks for it, then enabled automatically; the certificate is NOT verified by default (verification is opt-in)
 - Passwords are accepted as typed — the user does not encode them
 - A URL that carries a credential (userinfo, or a `password`, `pwd`, `token` or `authToken` query value) is saved to `secrets.yml`; a URL without one stays in `server.yml`

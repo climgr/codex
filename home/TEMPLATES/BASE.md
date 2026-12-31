@@ -40,7 +40,8 @@ IDEA.md is the project PLAN. AI.md (this file) is the SOURCE OF TRUTH.
 
 (All project variables in `key: value` form. Required keys at minimum: `project_name`,
 `project_org`, `internal_name`, `internal_org`. Add more as the project needs — `app_name` (display name; use `project_name` when absent),
-`official_site`, `maintainer_name`, `maintainer_email`, `module_path`, `language`, etc.)
+`official_site`, `maintainer_name`, `maintainer_email`, `module_path`, `language`,
+`coverage_minimum` (optional; raises the 60% coverage floor), etc.)
 
 Example:
 
@@ -375,7 +376,7 @@ Config canon: `server.yml` (node-local), `yaml.d/*.yml` drop-ins and `secrets.ym
 
 1. `VERSION` environment variable, only when the user sets it; AI never sets it
 2. `release.txt`, when present and non-empty
-3. Otherwise the devel rule: the short commit id, or `devel` outside a git checkout
+3. Otherwise the devel rule: the 7-character commit id, or the UTC build timestamp (`date -u +%Y%m%d%H%M`) outside a Git checkout
 
 ## `release.txt` (Optional)
 
@@ -398,7 +399,7 @@ Inject at build time (via `-ldflags`, `build.rs`, `build.js`, or equivalent):
 
 | Variable | Default | Source |
 |----------|---------|--------|
-| `Version` | `devel` | Version precedence above |
+| `Version` | `devel` | Version precedence above; `devel` is only a binary fallback when no version build flag is supplied |
 | `CommitID` | `unknown` | `git rev-parse --short=7 HEAD` |
 | `BuildEpoch` | `0` | `date -u +%s` (captured once per build) |
 | `OfficialSite` | `` | `site.txt` (if present); empty otherwise |

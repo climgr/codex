@@ -35,7 +35,7 @@ For server projects, `IDEA.md` owns complete source-contract inventories: `### A
 
 ### Unversioned aliases (exhaustive)
 
-The ONLY unversioned API-class paths are: `/api/swagger`, `/api/graphql`, `/api/healthz`, `/api/metrics`, `/api/mcp`, `/api/debug/*`, `/mcp` and `/api/autodiscover`. Any other unversioned `/api/...` route is a defect.
+The ONLY unversioned API-class paths are: `/api/swagger`, `/api/graphql`, `/api/healthz`, `/api/metrics`, `/api/mcp`, `/api/debug/*`, `/mcp` and `/api/autodiscover`. Any other unversioned `/api/...` route is a defect. HYBRID has one API form, REST with MCP over it: no OpenAPI/Swagger or GraphQL documents, UI, or aliases.
 
 - Aliases mount the SAME handler as the canonical versioned route — never a redirect
 - Each alias has one parity test asserting the same status, headers and body as its canonical route
@@ -49,7 +49,7 @@ The ONLY unversioned API-class paths are: `/api/swagger`, `/api/graphql`, `/api/
 | `/server/healthz` | Frontend: content negotiation — HTML for browsers, JSON for API clients, text for CLI |
 | `/api/{api_version}/server/healthz` | API: JSON by default |
 | `/api/healthz` | Unversioned alias (see above) |
-| `/healthz` | Optional root alias, only when `server.healthz.root.enabled: true` (default `false`); direct handler, never a redirect |
+| `/healthz` | Optional root alias, only when `healthz.root_alias: true` (default `false`); direct handler, never a redirect |
 
 ---
 
@@ -59,13 +59,13 @@ The ONLY unversioned API-class paths are: `/api/swagger`, `/api/graphql`, `/api/
 |----------|---------------|---------|
 | Identifying a specific resource | Path | `/api/{api_version}/users/{id}` |
 | Category, type, slug | Path | `/api/{api_version}/jokes/programming` |
-| Pagination | Query | `?page=2&per_page=20` or `?cursor=...&limit=20` |
+| Pagination | Query | `?page=2&limit=20` |
 | Sorting | Query | `?sort=created_at&order=desc` |
 | Filtering / search options | Query | `?status=active&role=admin` |
 
 Prefer path params for resource identity; query params for modifiers. Never duplicate a path param as a query param.
 
-Pagination defaults: `per_page=20`, max `per_page=100` — never unlimited. See `standards_reference.md` for cursor-based and offset-based response shapes.
+Every list route takes `page` (from 1) and `limit` and answers with one `pagination` object (`page`, `limit`, `total`, `pages`); the names `per_page` and `total_pages` do not exist. `limit` defaults to 250 and is at most 250 unless the route states a lower default or maximum — never unlimited. See `standards_reference.md`.
 
 ---
 
@@ -94,7 +94,7 @@ See `standards_reference.md` for the full format. Short reference:
 ```json
 {
   "ok": false,
-  "error": "VALIDATION_ERROR",
+  "error": "VALIDATION_FAILED",
   "message": "Please enter a valid email address",
   "details": { "field": "email" }
 }
@@ -125,6 +125,22 @@ Every request must carry a unique `X-Request-ID` header for correlation across l
 - Echo back in every response: `X-Request-ID: {id}`
 - Include `request_id` in every structured log line for this request
 - Response header only: the JSON error body has no request-ID field
+
+---
+
+## Request Timeouts Follow the Class
+
+Every route declares a class (`standard` when none). No whole-server read or write timeout: each request's deadline comes from its class. `limit.timeout.read`, `limit.timeout.write` and `limit.max_body_size` apply to `standard` only; the header time applies to all. Header time (10s), stall time (60s) and per-client transfer limit (8) are fixed values the project sets, never config keys.
+
+| Class | For | Deadline |
+|---|---|---|
+| `standard` | pages, forms, API calls | read and write timeout |
+| `upload` | file uploads | none; `408` after the stall time without bytes |
+| `download` | large files, exports | none; closed after the stall time without progress |
+| `stream` | SSE, WebSocket, tailing | none; heartbeat or ping |
+| `job` | longer than a request | `202` with a status URL |
+
+Uploads stream to disk with the route's own size limit. One client holds at most the per-client transfer limit of concurrent `upload`/`download`/`stream` requests (then `429` with `Retry-After`; allowlisted exempt), and a reverse proxy must not buffer or time them out. Outbound API calls have a total deadline (30s); downloads use a stall timeout and size cap. A CLI's `server.timeout` bounds ordinary calls only.
 
 ---
 
@@ -191,12 +207,12 @@ Exceptions (API-only by design):
 
 ## Committed API Snapshots
 
-`openapi.json` and `schema.graphql` snapshots are generated sources and are never edited by hand. Builds, tests, and workflows generate candidates under `$PROJECT_TMP_DIR/runs/{run-id}/generated-api/` and compare them with the committed snapshots; drift fails without changing the checkout. Promotion is manual: keep the failed comparison's run directory, print the candidate paths, review the diff, then copy accepted candidates over their committed snapshots and commit them with the change. No Makefile target, script, or workflow writes a committed snapshot.
+In projects that serve Swagger/GraphQL (not HYBRID), `openapi.json` and `schema.graphql` snapshots are generated sources, never edited by hand. Builds, tests and workflows generate candidates under `$PROJECT_TMP_DIR/runs/{run-id}/generated-api/` and only compare them; drift fails without touching the checkout. Promotion is manual: a failed comparison keeps its run directory and prints the candidate paths, the diff is reviewed, and each accepted candidate is copied over its committed snapshot and committed with the change. No Makefile target, script or workflow writes a committed snapshot.
 
 ## What Not to Do
 
 - Never keep legacy/deprecated endpoint code "for backward compatibility" — delete old routes when they change
-- Never add new routes without updating Swagger/OpenAPI annotations or GraphQL schema
+- Never add new routes without updating the API description the project serves (Swagger/OpenAPI and GraphQL; the route inventory in a HYBRID)
 - Never return `200 OK` for an error — use the correct 4xx/5xx status
 - Never omit `Content-Type` — set it on every response
 - Never reflect the `Origin` header directly as `Access-Control-Allow-Origin` without allowlist validation

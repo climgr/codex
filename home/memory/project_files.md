@@ -111,7 +111,9 @@ Writing any of these requires explicit user confirmation first, regardless of di
 | `lib/`, `libs/` at repo root | Use proper language package structure; `lib/` nested under `src/` or similar is acceptable |
 | `utils/`, `common/` | Use specific, descriptive package names |
 
-**Note:** `src/data/` is allowed for static files embedded in the binary. Only root-level `data/` is forbidden.
+**Note:** `src/data/` is allowed for non-executable static files embedded in the binary: JSON, text, Markdown, man pages `.1`–`.9`, CSV, YAML, and subdirectories. Embed the whole tree. It must not contain source code, secrets, security databases, or runtime-written files. Only root-level `data/` is forbidden.
+
+Provenance requirements apply to licensed works distributed by the project, such as fonts, icons, images, sound, video, GeoIP databases, published datasets or corpora, third-party translation catalogues, and code. Do not ask for source, license, ownership, or a source key for ordinary data, fixtures, samples, user-provided content, or copied web content. Do not use AI-obtained licensed works when redistribution terms are unknown or forbid redistribution. Record owner-directed AI text as `Original content`.
 
 **Scope:** this table assumes a {lang}/{framework} shippable-binary project (its rationale column — "embedded, runtime-generated in OS dirs", "proper language package structure" — presumes a compiled runtime and an OS install target). It does not apply to `script-collection` or `spec-collection` repos (`~/.codex/memory/project_type_conventions.md`), which have no compiled runtime and can legitimately ship a root-level `config/`, `data/`, `lib/`, etc. as part of what they distribute — `no-forbidden-files.sh` detects this by checking for a language manifest file (`go.mod`, `Cargo.toml`, `package.json`, `pyproject.toml`, etc.) at the repo root and skips this directory check when none is present.
 
