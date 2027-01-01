@@ -96,6 +96,8 @@ Applies to: native windowed applications on Linux, macOS, Windows.
 - **Never auto-launch a GUI in SSH/MOSH/headless contexts** — check `$DISPLAY` / `$WAYLAND_DISPLAY` before initializing any display backend. Fall back only to another surface declared in `IDEA.md`; if none is declared, exit with a clear error. MOSH is detected from `MOSH`, `MOSH_IP`, or `MOSH_KEY`; SSH from `SSH_CLIENT`, `SSH_TTY`, or `SSH_CONNECTION`.
 - No link-time hard dependency on a specific display library; use `dlopen`-style or pure-Rust display crates so the binary works on systems with either display server.
 
+Go and Rust template projects are static and use neither `dlopen` nor OS libraries on Linux. Go, Rust and Blood template projects use the toolkit their template names instead of the native defaults above.
+
 ### GUI verification
 
 Verify GUI startup, layout, resizing, input, and theme in a container or Incus VM on a virtual display for both backends. X11 uses Xvfb, xdotool for resizing and geometry, and ImageMagick `import -window root` for screenshots. Wayland uses `sway` with `WLR_BACKENDS=headless`, `WLR_RENDERER=pixman`, and `WLR_LIBINPUT_NO_DEVICES=1` in a `--cap-add SYS_NICE` container; use `swaymsg resize set`, inspect `swaymsg -t get_tree`, and capture with `grim`. Use software rendering (Alpine `mesa-dri-gallium`, `mesa-vulkan-swrast`; Debian `libgl1-mesa-dri`, `mesa-vulkan-drivers`); the `casjaysdev/{go,rust,blood}` toolchain images include these tools, and install any missing tool in the disposable test container. Assert geometry after each resize and inspect screenshots. Report real GPU and macOS/Windows window-system verification as outside this check.

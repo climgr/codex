@@ -103,10 +103,11 @@ GO_DOCKER := timeout -k 30 $(DOCKER_TIMEOUT) docker run --rm --no-healthcheck \
 | `release` | Production binaries for all 8 platforms (stripped, optimized), source archive and checksums into `$PROJECT_TMP_DIR/go/release/` (outside the checkout); builds with the version the rule resolves (`VERSION` env, then `release.txt`, then the devel commit id) and never tags or publishes: the stable SemVer tag (optional leading `v` or `V`), the beta and devel releases and all publishing are CI/CD's job |
 | `docker` | Builds the host platform only via `docker buildx build --load` (no push, no multi-arch: multi-arch publishing is CI/CD's job) |
 | `test` | Runs lints, `go vet ./...`, `govulncheck ./...` (with `GOMEMLIMIT=4GiB`, a soft heap limit), `shellcheck` and `shfmt -d -i 2 -ci` on `tests/*.sh`, the CSS lint test, then `TMPDIR="$COVDIR" go test -v -cover ./... -args -test.gocoverdir="$COVDIR/data"` inside Docker; the total comes from `go tool covdata textfmt` then `go tool cover -func` (never `-coverprofile`), gate at 60% |
+| `lint` | Runs `go vet`, `staticcheck` and shell lint on `tests/*.sh` inside Docker; no tests (`test` runs it too) |
 | `clean` | Removes `$PROJECT_TMP_DIR/go/bin/` and `$PROJECT_TMP_DIR/go/release/` only |
 | `help` | Lists the targets; the default goal; builds nothing |
 
-Six targets (`build`, `test`, `release`, `docker`, `clean`, `help`) — DO NOT ADD MORE: no `dev`, `local`, `beta`, `release-check` or `all`. A CI job named `lint`, `secret-scan` or `vuln-scan` runs its tools directly in the toolchain container and adds no target.
+Seven targets (`build`, `test`, `lint`, `release`, `docker`, `clean`, `help`) — DO NOT ADD MORE: no `dev`, `local`, `beta`, `release-check` or `all`. A CI job named `lint`, `secret-scan` or `vuln-scan` runs its tools directly in the toolchain container.
 
 ## Build Targets and Binary Naming
 
@@ -129,7 +130,7 @@ Schema: **`{project_name}-{GOOS}-{GOARCH}`** — windows appends `.exe`. macOS i
 
 - **Application**: `{project_name}` only; CLI and TUI are surfaces of it, never a `-cli` artifact.
 - **Server / API**: server `{project_name}` and client `{project_name}-cli`; add `{project_name}-agent` only when IDEA.md declares it.
-- **Hybrid**: one program, `{project_name}`, provides CLI, TUI, and the full server in one static binary and process; no `-cli` client, `src/client/`, or separate server build. Add `{project_name}-agent` only when IDEA.md declares `Component: agent`; a declared GUI is a separate `{project_name}-gui-{GOOS}-{GOARCH}` build of the same program.
+- **Hybrid**: one program, `{project_name}`, provides CLI, TUI and the full server in one static binary and process; no `-cli` client, `src/client/`, or separate server build. Add `{project_name}-agent` only when IDEA.md declares `Component: agent`; a declared GUI is built into that same binary.
 
 ## Toolchain Image Capabilities — `casjaysdev/go:latest`
 
@@ -324,13 +325,13 @@ Never hardcode specific version numbers in spec or template files — they go st
 
 `src/main.go` holds only `main()`: it parses flags, builds the configuration (copying `Version`, `CommitID`, `BuildEpoch`, `OfficialSite` from `src/version.go`) and calls `run(ctx, cfg) error`. `run` (startup, signal handling, graceful shutdown) lives in a package under `src/` that unit tests reach and that never imports `main`; a test calls it with a cancelable context and a listener on `127.0.0.1:0`, makes one request, cancels, and asserts a clean return. Orchestration left in `main()` counts against the 60% unit gate while only the compiled binary can reach it.
 
-## GUI build separation
+## Built-in GUI (template projects)
 
-A GUI loads system graphics libraries at run time, so no default build contains it; the GUI toolkit is `gogpu/ui` (pure Go). A standalone app releases `{project_name}-gui-{GOOS}-{GOARCH}` (`-tags gui`, `CGO_ENABLED=0`; Linux, macOS, Windows) beside the static binary, built by every release job and target; a forced GUI mode in the default build reports `gui_unavailable`.
+When IDEA.md declares a GUI it is compiled into the one binary (`{project_name}`, or the `{project_name}-cli` client for Server / API): no separate GUI file, build tag or artifact, and display auto-detection picks GUI, TUI or CLI at run time. The toolkit is `gogpu/ui`.
 
-## Optional GUI client
-
-A GUI client (`src/client/gui/`) is a separate, dynamically linked artifact built only for Linux, macOS and Windows, never BSD: `go build -tags gui -o {project_name}-cli-gui-{GOOS}-{GOARCH}[.exe] ./src/client`, uploaded as its own artifact. The default `-cli` binary stays static and pure Go (`CGO_ENABLED=0`).
+- Linux stays fully static with `CGO_ENABLED=0`: X11 through `jezek/xgb`, Wayland through `go-wayland`, CPU rendering; Linux files never import `gogpu/gogpu` or `goffi`, and a check fails when `go list -deps` for Linux names `goffi`.
+- Windows and macOS use the `gogpu/gogpu` window layer (`//go:build windows || darwin`).
+- BSD has no GUI backend yet; a forced GUI mode with no display or backend reports `gui_unavailable`.
 
 ## Exit Codes
 

@@ -135,10 +135,11 @@ RUST_DOCKER := timeout -k 30 $(DOCKER_TIMEOUT) docker run --rm --no-healthcheck 
 | `release` | Production binaries for all platforms (stripped, optimized), source archive and checksums into `$PROJECT_TMP_DIR/rust/release/` (outside the checkout); builds with the version the rule resolves (`VERSION` env, then `release.txt`, then the devel commit id) and never tags or publishes: the stable SemVer tag (optional leading `v` or `V`), the beta and devel releases and all publishing are CI/CD's job |
 | `docker` | Builds the host-platform image locally (no push: CI/CD publishes) |
 | `test` | Runs `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo audit`, `cargo deny check advisories`, `shellcheck` and `shfmt -d -i 2 -ci` on `tests/*.sh`, then `cargo test --no-fail-fast` and `cargo llvm-cov --summary-only --fail-under-lines 60` inside Docker, then the binary checks (start, `--help`, `--version`, CLI) |
+| `lint` | Runs `cargo fmt --check`, `cargo clippy -- -D warnings` and shell lint on `tests/*.sh` inside Docker; no tests (`test` runs it too) |
 | `clean` | Removes `$PROJECT_TMP_DIR/rust/bin/` and `$PROJECT_TMP_DIR/rust/release/` only |
 | `help` | Lists the targets; the default goal; builds nothing |
 
-Six targets (`build`, `test`, `release`, `docker`, `clean`, `help`) — DO NOT ADD MORE: no `dev`, `local`, `beta`, `release-check` or `all`. A CI job named `lint`, `secret-scan` or `vuln-scan` runs its tools directly in the toolchain container and adds no target.
+Seven targets (`build`, `test`, `lint`, `release`, `docker`, `clean`, `help`) — DO NOT ADD MORE: no `dev`, `local`, `beta`, `release-check` or `all`. A CI job named `lint`, `secret-scan` or `vuln-scan` runs its tools directly in the toolchain container.
 
 ## Build Pattern
 
@@ -207,7 +208,7 @@ Schema: **`{project_name}-{os}-{arch}`** where:
 
 - **Application**: `{project_name}` only; CLI and TUI are surfaces of it, never a `-cli` artifact.
 - **Server / API**: server `{project_name}` and client `{project_name}-cli`; add `{project_name}-agent` only when IDEA.md declares it.
-- **Hybrid**: one program, `{project_name}`, provides CLI, TUI, and the full server in one static binary and process; no `-cli` client or separate server build. Add `{project_name}-agent` only when IDEA.md declares `Component: agent`; a declared GUI is an extra `{project_name}-gui-{os}-{arch}` build of the same program.
+- **Hybrid**: one program, `{project_name}`, provides CLI, TUI and the full server in one static binary and process; no `-cli` client or separate server build. Add `{project_name}-agent` only when IDEA.md declares `Component: agent`; a declared GUI is built into that same binary.
 
 All seven targets cross-compile inside `casjaysdev/rust:latest`. A BSD artifact may link the base libc dynamically where the image has no static libraries for it; a BSD target the image cannot link is built and tested inside a QEMU/KVM guest of that BSD, never on the host.
 
@@ -449,7 +450,7 @@ Suppress color, emojis and cursor changes when `NO_COLOR` is non-empty or `--col
 
 - **Vendored or patched crates live in `src/vendor/`** (a `[patch.crates-io]` path), never a root `vendor/`
 
-- **No `*-sys` dynamic linkage** — vendored C deps must be statically linked; no `.so`/`.dylib`/`.dll` at runtime (the separate `gui` artifact aside)
+- **No `*-sys` dynamic linkage** — vendored C deps must be statically linked; no `.so`/`.dylib`/`.dll` at runtime (the OS libraries a built-in GUI uses on Windows and macOS aside)
 - **Dependency licenses follow `~/.codex/memory/project_files.md § Licensing Policy`** — `cargo deny check licenses` allows exactly that list; `license = "MIT"` in Cargo.toml is the source license, binaries are GPL-3.0-or-later
 - **`CDLA-Permissive-2.0` only for `webpki-roots`** (certificate data `reqwest` embeds), as a per-crate exception in `deny.toml` (`exceptions`) and `about.toml`, never a blanket allow; `LICENSE.md` lists the crate and carries the full agreement text
 - **No `dlopen` or runtime extension loading** — unless `{project_dir}/IDEA.md` defines a hardened plugin contract
@@ -469,18 +470,19 @@ Suppress color, emojis and cursor changes when `NO_COLOR` is non-empty or `--col
 ## GUI Rules
 
 GUI surfaces must support **both X11 and Wayland** as first-class backends — not one as fallback:
-- Toolkit: `egui`, `iced`, `slint`, `floem` or `dioxus` (native renderer) on `winit`; never `gtk-rs`, `qt-*`, `fltk-rs` or `tauri`.
-- X11 through `x11rb` or `x11-dl`, Wayland through `wayland-client` with `dlopen`; nothing is linked at build time (Slint's `fontique` takes `fontconfig-dlopen`).
+- Outside template projects: toolkit `egui`, `iced`, `slint`, `floem` or `dioxus` (native renderer) on `winit`; never `gtk-rs`, `qt-*`, `fltk-rs` or `tauri`.
+- Outside template projects: X11 through `x11rb` or `x11-dl`, Wayland through `wayland-client` with `dlopen`; nothing is linked at build time (Slint's `fontique` takes `fontconfig-dlopen`).
 - Theme: Linux/BSD the freedesktop settings portal through `zbus` 6.9+, Windows the registry (`windows-sys`), macOS `defaults read -g AppleInterfaceStyle`; never `dark-light` or `mundy`.
 - Secrets: `secret-service` 6+, `security-framework`, `windows`/`windows-sys`; notifications: `notify-rust` on Linux/BSD/Windows, `osascript` on macOS (never a crate that compiles Objective-C).
 - `egui`'s `default_fonts` (`epaint_default_fonts`) may carry `OFL-1.1` and `Ubuntu-font-1.0`, a per-crate exception in `deny.toml` and `about.toml`, with both texts in `LICENSE.md`.
 
-### GUI build separation
+### Built-in GUI (template projects)
 
-A GUI loads system graphics libraries at run time, so it is never part of a static artifact — the one exception to the single static binary.
-- `{name}-{os}-{arch}`: built without the `gui` feature, static, CLI and TUI; a forced GUI mode reports `gui_unavailable` and never degrades.
-- `{name}-gui-{os}-{arch}`: `--features gui`, for Linux (`*-unknown-linux-gnu` through `cargo zigbuild`, dynamically linked), macOS and Windows only, never BSD.
-- Every release job and Makefile release target builds both when GUI code exists, with the same checksums; packages wrap the GUI artifact; an update never swaps one for the other.
+When IDEA.md declares a GUI it is compiled into the one binary (`{name}`, or the `{name}-cli` client for Server / API): no `gui` cargo feature, separate file or artifact, and display auto-detection picks GUI, TUI or CLI at run time. The toolkit is `egui`, not the wider list above.
+
+- Linux stays fully static (musl): CPU rendering with `egui_software_backend` (default features off), `x11rb` on X11, `wayland-client` without `client_system`, `kbvm` keymaps; no `winit`, `x11-dl`, `wgpu`, `dlopen` feature or linked `wayland-sys`, and a `cargo tree` check fails otherwise.
+- Windows and macOS use `eframe`.
+- BSD has no GUI backend yet; a forced GUI mode with no display or backend reports `gui_unavailable`.
 
 ## Static Binary Rules
 

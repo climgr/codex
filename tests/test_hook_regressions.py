@@ -107,6 +107,30 @@ class HookRegressionTests(unittest.TestCase):
             self.assertIn(f"{marker_dir}/lint", blocked.stderr)
             self.assertIn(canonical_project, blocked.stderr)
 
+    def test_make_lint_records_lint_for_commit_gate(self):
+        with tempfile.TemporaryDirectory() as temp_root:
+            project = Path(temp_root) / "climgr" / "sample"
+            project.mkdir(parents=True)
+            (project / ".git").mkdir()
+            session = "make-lint-regression"
+            env = {**os.environ, "TMPDIR": temp_root}
+            event = {
+                "session_id": session,
+                "cwd": str(project),
+                "tool_name": "Bash",
+                "tool_input": {
+                    "command": 'bash "test-lint-run.sh" lint -- make lint'
+                },
+                "tool_response": "CODEX_TEST_LINT_GATE_V1:PASS:lint",
+            }
+            marked = subprocess.run(
+                ["bash", str(MARKER)], input=json.dumps(event), env=env,
+                text=True, capture_output=True,
+            )
+            self.assertEqual(marked.returncode, 0, marked.stderr)
+            marker = Path(temp_root) / "codex-hooks" / "test-lint-guard" / session / "lint"
+            self.assertIn(str(project.resolve()), marker.read_text())
+
     def test_toolchain_guidance_mounts_project_temp_and_blood_cache(self):
         with tempfile.TemporaryDirectory() as temp_root:
             project = Path(temp_root) / "climgr" / "blood"

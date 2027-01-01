@@ -6,7 +6,7 @@ type: user
 
 # Blood Conventions
 
-Blood is pre-alpha and changes often: syntax, APIs, manifests and targets. Treat every stated gap as something to research again before relying on it, use only what the pinned compiler documents and never carry over Rust syntax, crates, Cargo files or `async`/`await`.
+Blood is pre-alpha and changes often: syntax, APIs, manifests and targets. Treat every stated gap as something to research again before relying on it, use only what the latest Blood release documents and never carry over Rust syntax, crates, Cargo files or `async`/`await`.
 
 ## Templates
 
@@ -14,7 +14,7 @@ Blood is pre-alpha and changes often: syntax, APIs, manifests and targets. Treat
 
 ## Toolchain
 
-Use `casjaysdev/blood:latest`, never the host, and by default do not add `docker/Dockerfile.build`. A genuine custom need is allowed only when the maintained image cannot satisfy it, and the custom image must use `FROM casjaysdev/blood:latest`. The compiler is pinned by `toolchain` in `package.blood` or `workspace.blood`.
+Use `casjaysdev/blood:latest`, never the host, and by default do not add `docker/Dockerfile.build`. A genuine custom need is allowed only when the maintained image cannot satisfy it, and the custom image must use `FROM casjaysdev/blood:latest`. Use the latest Blood release shipped in the image; no file pins a compiler version.
 
 | Command | Purpose |
 |---------|---------|
@@ -25,10 +25,10 @@ Use `casjaysdev/blood:latest`, never the host, and by default do not add `docker
 | `blood build <entry> --release --target <target> -o <path>` | Release executable |
 | `blood pkg add` / `lock` / `update` | Dependencies, recorded in `package.lock` |
 
-The gate is `blood check`, `blood lint` and `blood test`, plus `shellcheck` and `shfmt` on `scripts/*.sh` and `tests/*.sh`, all in the image (`make test`). Every job that runs Blood first runs `sh scripts/gen.sh && blood pkg fetch`. A Makefile has six targets: `build`, `release`, `docker`, `test`, `clean` and `help`.
+The gate is `blood check`, `blood lint` and `blood test`, plus `shellcheck` and `shfmt` on `scripts/*.sh` and `tests/*.sh`, all in the image (`make test`). Every job that runs Blood first runs `sh scripts/gen.sh && blood pkg fetch`. A Makefile has seven targets: `build`, `test`, `lint`, `release`, `docker`, `clean` and `help`; `lint` runs `blood check`, `blood lint` and shell lint, with no tests.
 
 - **Server / API**: server `{project_name}` and client `{project_name}-cli`, plus `{project_name}-agent` only when IDEA.md declares it.
-- **Hybrid**: one executable, `{project_name}` (CLI, TUI, and full server); no `-cli` client. The only second program is `{project_name}-agent` (`src/agent/main.blood`), only when IDEA.md declares `Component: agent`; a declared GUI is a separate artifact of the same program.
+- **Hybrid**: one executable, `{project_name}` (CLI, TUI and full server); no `-cli` client. The only second program is `{project_name}-agent` (`src/agent/main.blood`), only when IDEA.md declares `Component: agent`; a declared GUI is built into the same binary (macOS and Windows through `pkg/ui`; not yet supported on static Linux or BSD builds, where auto-detection picks TUI or CLI).
 
 - Package cache: `BLOOD_CACHE ?= $(PROJECT_TMP_DIR)/blood/pkgs`, mounted at the same path and passed as `BLOOD_PKG_CACHE`; never use a host cache such as `~/.cache/blood` or mount over the compiler or standard library.
 - Output goes to `$PROJECT_TMP_DIR/blood/{bin,release}` with an explicit `-o`; produced binaries run only in a container or VM.

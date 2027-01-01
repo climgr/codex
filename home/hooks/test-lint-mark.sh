@@ -96,10 +96,10 @@ __test_lint_mark_matches() {
         continue
       fi
       case "$word" in
-        echo|printf|cat|grep|egrep|fgrep|rg|less|more|head|tail|sed|awk|man|which|type|whereis|ls|find|jq|wc|diff|git) continue 2 ;;
-        shellcheck|shfmt|chmod|chown|stat|file|cp|mv|rm|touch|vim|vi|nano|bat|realpath|dirname|basename|readlink|test|\[) continue 2 ;;
+        echo | printf | cat | grep | egrep | fgrep | rg | less | more | head | tail | sed | awk | man | which | type | whereis | ls | find | jq | wc | diff | git) continue 2 ;;
+        shellcheck | shfmt | chmod | chown | stat | file | cp | mv | rm | touch | vim | vi | nano | bat | realpath | dirname | basename | readlink | test | \[) continue 2 ;;
         -n) syntax_flag=1 ;;
-        bash|sh|zsh|dash|ksh) shell_seen=1 ;;
+        bash | sh | zsh | dash | ksh) shell_seen=1 ;;
       esac
     done
     # `bash -n tests/test.sh` checks syntax; it does not run the script.
@@ -123,9 +123,9 @@ case "$TEST_LINT_MARK_RESULT" in
   CODEX_TEST_LINT_GATE_V1:PASS:both) TEST_LINT_MARK_RESULT_KIND="both" ;;
   *) exit 0 ;;
 esac
-printf '%s' "$TEST_LINT_MARK_CMD" \
-  | grep -qE -- "test-lint-run\\.sh\"?[[:space:]]+${TEST_LINT_MARK_RESULT_KIND}[[:space:]]+--" \
-  || exit 0
+printf '%s' "$TEST_LINT_MARK_CMD" |
+  grep -qE -- "test-lint-run\\.sh\"?[[:space:]]+${TEST_LINT_MARK_RESULT_KIND}[[:space:]]+--" ||
+  exit 0
 
 TEST_LINT_MARK_IS_TEST=0
 TEST_LINT_MARK_IS_LINT=0
@@ -155,11 +155,11 @@ TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|\b(gotestsum|go-workflow|rust-
 # Project test scripts count as tests when invoked, but not when syntax-checked.
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|(^|[[:space:]'\"=])([^[:space:]'\"|;&]*/)?tests?/([A-Za-z0-9_.@-]+/)*(run_tests?|docker|incus|virt|e2e|e2e[-_][A-Za-z0-9_-]+|[A-Za-z0-9_-]*test[A-Za-z0-9_-]*)\\.sh\\b"
 TEST_LINT_MARK_TEST_RE="${TEST_LINT_MARK_TEST_RE}|(^|[[:space:]'\"=])([^[:space:]'\"|;&]*/)?scripts?/([A-Za-z0-9_.@-]+/)*[A-Za-z0-9_-]*test[A-Za-z0-9_-]*\\.sh\\b|(^|[[:space:]'\"=])(\\./)?(run_)?tests?\\.sh\\b"
-__test_lint_mark_matches "$TEST_LINT_MARK_TEST_RE" "$TEST_LINT_MARK_CMD" \
-  && TEST_LINT_MARK_IS_TEST=1
-__test_lint_mark_matches '\b(bash|sh)[[:space:]]+-n\b' "$TEST_LINT_MARK_CMD" \
-  && TEST_LINT_MARK_IS_BASHN=1
-# Lint gates: direct ShellCheck (scripts), containerized golangci-lint/Go vet
+__test_lint_mark_matches "$TEST_LINT_MARK_TEST_RE" "$TEST_LINT_MARK_CMD" &&
+  TEST_LINT_MARK_IS_TEST=1
+__test_lint_mark_matches '\b(bash|sh)[[:space:]]+-n\b' "$TEST_LINT_MARK_CMD" &&
+  TEST_LINT_MARK_IS_BASHN=1
+# Lint gates: direct ShellCheck (scripts), Makefile lint targets, containerized golangci-lint/Go vet
 # (Go), Clippy (Rust), `npm run lint` / `npx eslint` (Node/TS), and
 # `ruff check` / `ruff format --check` (python_conventions.md's
 # Python gate), `make check` (climgr/android's APPLICATION.md gate —
@@ -175,6 +175,7 @@ TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\\bcargo${TEST_LINT_MARK_CARGO
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bnpm[[:space:]]+run[[:space:]]+lint\b|\bnpx[[:space:]]+eslint\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bruff[[:space:]]+check\b|\bruff[[:space:]]+format[[:space:]]+--check\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bmake${TEST_LINT_MARK_MAKE_OPTS}[[:space:]]+check\b"
+TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\b(make|gmake)${TEST_LINT_MARK_MAKE_OPTS}[[:space:]]+lint\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bmarkdownlint(-cli2)?\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\btaplo[[:space:]]+lint\b"
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\blintian\b|\brpmlint\b|\bnamcap\b|\bapkbuild-lint\b"
@@ -201,13 +202,13 @@ TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\breek\b|\bswiftformat\b[^|;&]
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|\bdart[[:space:]]+format\b[^|;&]*--(output=none|set-exit-if-changed)\b|\bmix[[:space:]]+dialyzer\b"
 # Project lint scripts count as lint when invoked through the project gate.
 TEST_LINT_MARK_LINT_RE="${TEST_LINT_MARK_LINT_RE}|(^|[[:space:]'\"=])([^[:space:]'\"|;&]*/)?(tests?|scripts?)/([A-Za-z0-9_.@-]+/)*[A-Za-z0-9_-]*lint[A-Za-z0-9_-]*\\.sh\\b|(^|[[:space:]'\"=])(\\./)?lint\\.sh\\b"
-__test_lint_mark_matches "$TEST_LINT_MARK_LINT_RE" "$TEST_LINT_MARK_CMD" \
-  && TEST_LINT_MARK_IS_LINT=1
+__test_lint_mark_matches "$TEST_LINT_MARK_LINT_RE" "$TEST_LINT_MARK_CMD" &&
+  TEST_LINT_MARK_IS_LINT=1
 
 [ "$TEST_LINT_MARK_IS_TEST" = "1" ] || [ "$TEST_LINT_MARK_IS_BASHN" = "1" ] || [ "$TEST_LINT_MARK_IS_LINT" = "1" ] || exit 0
 
-TEST_LINT_MARK_PROJECT=$(spec_guard_find_repo_root "${TEST_LINT_MARK_CWD:-.}" 2>/dev/null) \
-  || TEST_LINT_MARK_PROJECT="${TEST_LINT_MARK_CWD:-.}"
+TEST_LINT_MARK_PROJECT=$(spec_guard_find_repo_root "${TEST_LINT_MARK_CWD:-.}" 2>/dev/null) ||
+  TEST_LINT_MARK_PROJECT="${TEST_LINT_MARK_CWD:-.}"
 [ -z "$TEST_LINT_MARK_PROJECT" ] && exit 0
 # Normalize the same way enforce-test-lint-gate.sh's reader normalizes its
 # --dir lookup key (Python os.path.realpath) — without this, a marker
@@ -216,8 +217,8 @@ TEST_LINT_MARK_PROJECT=$(spec_guard_find_repo_root "${TEST_LINT_MARK_CWD:-.}" 2>
 TEST_LINT_MARK_PROJECT=$(realpath -- "$TEST_LINT_MARK_PROJECT" 2>/dev/null) || :
 
 # Go, Rust and Blood template Makefiles run lint checks inside `make test`.
-if [ "$TEST_LINT_MARK_IS_TEST" = "1" ] \
-  && printf '%s\n' "$TEST_LINT_MARK_CMD" | grep -qE -- "\\b(make|gmake)${TEST_LINT_MARK_MAKE_OPTS}[[:space:]]+test\\b"; then
+if [ "$TEST_LINT_MARK_IS_TEST" = "1" ] &&
+  printf '%s\n' "$TEST_LINT_MARK_CMD" | grep -qE -- "\\b(make|gmake)${TEST_LINT_MARK_MAKE_OPTS}[[:space:]]+test\\b"; then
   for TEST_LINT_MARK_MANIFEST in go.mod Cargo.toml package.blood workspace.blood; do
     if [ -f "$TEST_LINT_MARK_PROJECT/$TEST_LINT_MARK_MANIFEST" ]; then
       TEST_LINT_MARK_IS_LINT=1
@@ -240,12 +241,12 @@ if [ "$TEST_LINT_MARK_IS_BASHN" = "1" ] && [ "$TEST_LINT_MARK_IS_TEST" != "1" ];
     CMakeLists.txt mix.exs; do
     [ -f "$TEST_LINT_MARK_PROJECT/$TEST_LINT_MARK_MANIFEST" ] && TEST_LINT_MARK_IS_SCRIPT_COLLECTION=0 && break
   done
-  if [ "$TEST_LINT_MARK_IS_SCRIPT_COLLECTION" = "1" ] \
-    && compgen -G "$TEST_LINT_MARK_PROJECT/*.csproj" >/dev/null 2>&1; then
+  if [ "$TEST_LINT_MARK_IS_SCRIPT_COLLECTION" = "1" ] &&
+    compgen -G "$TEST_LINT_MARK_PROJECT/*.csproj" >/dev/null 2>&1; then
     TEST_LINT_MARK_IS_SCRIPT_COLLECTION=0
   fi
-  if [ "$TEST_LINT_MARK_IS_SCRIPT_COLLECTION" = "1" ] \
-    && compgen -G "$TEST_LINT_MARK_PROJECT/*.sln" >/dev/null 2>&1; then
+  if [ "$TEST_LINT_MARK_IS_SCRIPT_COLLECTION" = "1" ] &&
+    compgen -G "$TEST_LINT_MARK_PROJECT/*.sln" >/dev/null 2>&1; then
     TEST_LINT_MARK_IS_SCRIPT_COLLECTION=0
   fi
   if [ "$TEST_LINT_MARK_IS_SCRIPT_COLLECTION" = "1" ]; then
@@ -259,8 +260,8 @@ fi
 if [ "$TEST_LINT_MARK_RESULT_KIND" = "lint" ] && [ "$TEST_LINT_MARK_IS_LINT" != "1" ]; then
   exit 0
 fi
-if [ "$TEST_LINT_MARK_RESULT_KIND" = "both" ] \
-  && { [ "$TEST_LINT_MARK_IS_TEST" != "1" ] || [ "$TEST_LINT_MARK_IS_LINT" != "1" ]; }; then
+if [ "$TEST_LINT_MARK_RESULT_KIND" = "both" ] &&
+  { [ "$TEST_LINT_MARK_IS_TEST" != "1" ] || [ "$TEST_LINT_MARK_IS_LINT" != "1" ]; }; then
   exit 0
 fi
 [ "$TEST_LINT_MARK_IS_TEST" = "1" ] || [ "$TEST_LINT_MARK_IS_LINT" = "1" ] || exit 0
@@ -279,14 +280,14 @@ find "${TMPDIR:-/tmp}/codex-hooks/test-lint-guard" -maxdepth 1 -type d -mtime +1
 
 if [ "$TEST_LINT_MARK_IS_TEST" = "1" ]; then
   TEST_LINT_MARK_TEST_MARKER="$TEST_LINT_MARK_DIR/test"
-  grep -qxF -- "$TEST_LINT_MARK_PROJECT" "$TEST_LINT_MARK_TEST_MARKER" 2>/dev/null \
-    || printf '%s\n' "$TEST_LINT_MARK_PROJECT" >>"$TEST_LINT_MARK_TEST_MARKER"
+  grep -qxF -- "$TEST_LINT_MARK_PROJECT" "$TEST_LINT_MARK_TEST_MARKER" 2>/dev/null ||
+    printf '%s\n' "$TEST_LINT_MARK_PROJECT" >>"$TEST_LINT_MARK_TEST_MARKER"
 fi
 
 if [ "$TEST_LINT_MARK_IS_LINT" = "1" ]; then
   TEST_LINT_MARK_LINT_MARKER="$TEST_LINT_MARK_DIR/lint"
-  grep -qxF -- "$TEST_LINT_MARK_PROJECT" "$TEST_LINT_MARK_LINT_MARKER" 2>/dev/null \
-    || printf '%s\n' "$TEST_LINT_MARK_PROJECT" >>"$TEST_LINT_MARK_LINT_MARKER"
+  grep -qxF -- "$TEST_LINT_MARK_PROJECT" "$TEST_LINT_MARK_LINT_MARKER" 2>/dev/null ||
+    printf '%s\n' "$TEST_LINT_MARK_PROJECT" >>"$TEST_LINT_MARK_LINT_MARKER"
 fi
 
 exit 0
