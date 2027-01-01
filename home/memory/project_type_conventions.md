@@ -8,6 +8,8 @@ type: user
 
 **Rules follow project type, not language.** A Go desktop app and a Rust desktop app share the same desktop-gui type rules. A Rust HTTP server and a Go HTTP server share the same server type rules. Language-specific files (`~/.codex/memory/go_conventions.md`, `~/.codex/memory/rust_conventions.md`) answer HOW to implement; project type answers WHAT rules apply.
 
+For `APPLICATION` and `HYBRID` templates, instance count and launch behavior are part of the product model. IDEA.md must state the supported template's instance model; the single-instance app, many-independent-instance, and named-server/profile behaviors are in `TEMPLATES/BASE.md` → PART 2 → "Instance Models".
+
 ## Identifying Project Type
 
 Read `{project_dir}/IDEA.md ## Business logic` and `## Project description` to determine type. When ambiguous, ask — never guess. A project may be more than one type (e.g. a server with a CLI management tool), in which case all applicable type rules apply.

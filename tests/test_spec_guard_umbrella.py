@@ -7,7 +7,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 HOOKS_DIR = PROJECT_DIR / "home/hooks"
 
@@ -41,10 +40,7 @@ def run_read_marker(payload, temp_root):
 def run_apply_patch(payload, temp_root, file_path="src/new_module.py"):
     environment = os.environ.copy()
     environment["TMPDIR"] = str(temp_root)
-    patch = (
-        f"*** Begin Patch\n*** Add File: {file_path}\n"
-        "+value = 1\n*** End Patch"
-    )
+    patch = f"*** Begin Patch\n*** Add File: {file_path}\n+value = 1\n*** End Patch"
     apply_payload = {
         "cwd": payload["cwd"],
         "session_id": payload["session_id"],
@@ -119,7 +115,9 @@ class UmbrellaSpecGuardTests(unittest.TestCase):
             self.temp_root,
         )
         self.assertEqual(marked.returncode, 0, marked.stderr)
-        (self.umbrella / "AI.md").write_text("# Updated umbrella rules\n", encoding="utf-8")
+        (self.umbrella / "AI.md").write_text(
+            "# Updated umbrella rules\n", encoding="utf-8"
+        )
 
         stale = run_hook(
             "spec-guard.sh", self.payload("Write", self.edit_path), self.temp_root
@@ -159,6 +157,41 @@ class UmbrellaSpecGuardTests(unittest.TestCase):
         )
         self.assertEqual(allowed.returncode, 0, allowed.stderr)
 
+    def test_github_umbrella_full_and_section_reads_allow_child_patch(self):
+        github_dir = self.umbrella / ".github"
+        github_dir.mkdir()
+        umbrella_ai = github_dir / "AI.md"
+        umbrella_ai.write_text(
+            "# Organization rules\n\n## Volumes\nKeep app data persistent.\n",
+            encoding="utf-8",
+        )
+        read_payload = {
+            "tool_name": "Read",
+            "session_id": self.session,
+            "cwd": str(self.child),
+            "tool_input": {"file_path": str(umbrella_ai)},
+        }
+
+        pre_read = run_hook("spec-guard-mark.sh", read_payload, self.temp_root)
+        self.assertEqual(pre_read.returncode, 0, pre_read.stderr)
+        for command in (
+            f"cat {umbrella_ai}",
+            f"sed -n '1,20p' {umbrella_ai}",
+        ):
+            bash_read = {
+                "tool_name": "Bash",
+                "session_id": self.session,
+                "cwd": str(self.child),
+                "tool_input": {"command": command},
+            }
+            post_read = run_read_marker(bash_read, self.temp_root)
+            self.assertEqual(post_read.returncode, 0, post_read.stderr)
+
+        marker = self.temp_root / "codex-hooks/spec-guard" / self.session / "read"
+        self.assertIn(str(self.umbrella.resolve()), marker.read_text(encoding="utf-8"))
+        allowed = run_apply_patch(read_payload, self.temp_root)
+        self.assertEqual(allowed.returncode, 0, allowed.stderr)
+
     def test_project_spec_read_is_resolved_from_its_path(self):
         standalone = self.temp_root / "standalone"
         standalone.mkdir()
@@ -168,7 +201,9 @@ class UmbrellaSpecGuardTests(unittest.TestCase):
         unrelated.mkdir()
         (unrelated / ".git").mkdir()
 
-        read_payload = self.payload("Read", os.path.relpath(standalone / "AI.md", unrelated))
+        read_payload = self.payload(
+            "Read", os.path.relpath(standalone / "AI.md", unrelated)
+        )
         read_payload["cwd"] = str(unrelated)
         marked = run_read_marker(read_payload, self.temp_root)
         self.assertEqual(marked.returncode, 0, marked.stderr)
@@ -218,7 +253,9 @@ class UmbrellaSpecGuardTests(unittest.TestCase):
         self.assertIn("this project's AI.md/SPEC.md", blocked.stdout)
 
     def test_post_tool_read_and_bash_markers_are_wired(self):
-        hooks = json.loads((PROJECT_DIR / "home/hooks.json").read_text(encoding="utf-8"))
+        hooks = json.loads(
+            (PROJECT_DIR / "home/hooks.json").read_text(encoding="utf-8")
+        )
         post_tool = hooks["hooks"]["PostToolUse"]
         read_hook = next(
             item for item in post_tool if re.search(item["matcher"], "Read")
@@ -231,7 +268,10 @@ class UmbrellaSpecGuardTests(unittest.TestCase):
                 item for item in post_tool if re.search(item["matcher"], tool_name)
             )
             self.assertTrue(
-                any("codex-read-mark.py" in hook["command"] for hook in configured["hooks"])
+                any(
+                    "codex-read-mark.py" in hook["command"]
+                    for hook in configured["hooks"]
+                )
             )
 
     def test_commit_gate_accepts_the_same_umbrella_marker(self):

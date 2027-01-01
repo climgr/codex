@@ -12,7 +12,7 @@ This repository is the source for user-level Codex configuration and skills. `in
 - `home/skills/*/SKILL.md` — Codex skills installed to `$HOME/.agents/skills/`.
 - `home/skills/asset-creation/references/casjays-image-spec.md` — authoritative CasjaysDev Brand Identity & Artwork Generation Standard v3 used by the asset-creation skill.
 - `home/memory/` — indexed convention files, including organization/user umbrella AI.md versus child-project AI.md scope, public-data and no-VCS-command rules for umbrella directories, exact git -C restrictions, project-owned boolean helpers and generated-text whitespace rules, Blood pre-alpha language rules, `boolean_conventions.md`, `filesystem_conventions.md`, and `repository_conventions.md`.
-- `home/TEMPLATES/` — reusable project and feature specifications.
+- `home/TEMPLATES/` — reusable project and feature specifications; `BASE.md` requires `APPLICATION` and `HYBRID` IDEA files to declare the supported application instance model.
 - `install.sh` — clones or updates `https://github.com/climgr/codex` and deploys the Codex configuration and skills from `home/` to their user-level locations.
 
 ## Installer requirements

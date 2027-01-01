@@ -73,6 +73,7 @@ security assumptions, and any exceptions.)
 **Rules for `## Business logic`:**
 - It MUST define the actual product scope for THIS project — not generic boilerplate
 - It MUST state which surfaces exist: GUI, TUI, CLI, server, library, or a subset
+- For `APPLICATION` and `HYBRID`, it MUST state the application instance model defined in PART 2
 - It MUST define user flows, stored data, trust boundaries, abuse cases, and platform constraints
 - Language-specific exceptions and deviations from AI.md rules MUST be documented here
 - `### Terminology` is REQUIRED when the project has words of its own, or gives a common word a narrower meaning; otherwise omitted. Table: `Term`, `Meaning` (one sentence), `Not` (words never used for it). One concept, one term, used exactly in code, commands, config keys, English UI text and docs. It never changes or renames what AI.md names
@@ -235,6 +236,16 @@ The artifact type, surfaces, and architecture are defined in `IDEA.md ## Busines
 1. Read `IDEA.md ## Business logic` to determine: artifact type (binary, library, service, package), target surfaces (GUI, TUI, CLI, API, web), deployment model (self-hosted, cloud, embedded), and platform targets
 2. Apply the single-coherent-product rule: shared core logic with thin surface adapters where multiple surfaces exist
 3. If the artifact type is unclear or not stated in IDEA.md, ask — never assume
+
+### Instance Models (Application and Hybrid)
+
+IDEA.md `## Business logic` states the application instance model. Do not infer it from the product category. For `APPLICATION`, the supported choices are:
+
+- **Single instance:** a second launch hands files, URLs or an activate request to the running app and exits successfully. Help, version and shell-completion requests do not contact a running instance.
+- **Many independent instances** (default): each launch runs independently. Shared config and state writes are atomic; read-modify-write operations hold a file lock.
+- **Many instances, one server each:** named servers or profiles can each own multiple windows or clients; state belonging to one stays in its own directory.
+
+For `HYBRID`, IDEA.md states single instance or many instances (default). A single-instance app names one default instance; a many-instance launch uses the declared default when free, otherwise a random name. The server persona (`--server {user|system}` or any headless start) remains one per scope regardless of app model: one system server for the machine or one per user. It has no app session, is never handed over or refused because an app instance runs, and a single-instance app launch is never handed to it. An interactive instance holding the server socket is still the app and follows its declared model.
 
 ## Architectural Principles
 
