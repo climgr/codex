@@ -9,8 +9,8 @@
 # @@Copyright        :  Copyright: (c) 2026 Jason Hempstead, Casjays Developments
 # @@Created          :  Monday, July 20, 2026 00:00 EDT
 # @@File             :  spec-guard-mark.sh
-# @@Description      :  Record current spec reads and user-directed guard bypasses per session/agent
-# @@Changelog        :  Record a sha256 of AI.md/SPEC.md alongside read markers; subagents require their own reads unless the session used the explicit guard bypass.
+# @@Description      :  Record current spec reads and user-directed guard bypasses per session
+# @@Changelog        :  Store spec reads at session scope because PreToolUse payloads may omit agent identity.
 # @@Changelog        :  realpath-normalise the recorded project path so it matches enforce-test-lint-gate.sh's realpath comparison under symlinked checkouts; accept the narrow SPEC_GUARD_ALLOW no-op command.
 # @@Changelog        :  20261129: Fall back to the hook process cwd when the payload omits cwd, so the SPEC_GUARD_ALLOW no-op can record its project marker.
 # @@Changelog        :  Use a parent organization/user AI.md marker for child repos and resolve repo paths without VCS commands.
@@ -47,7 +47,6 @@ fi
 
 SPEC_GUARD_MARK_TOOL_NAME=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.tool_name) catch "" // ""')
 SPEC_GUARD_MARK_SESSION_ID=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.session_id) catch "" // ""')
-SPEC_GUARD_MARK_AGENT_ID=$(printf '%s' "$SPEC_GUARD_MARK_INPUT" | jq -r 'try (.agent_id) catch "" // ""' | tr -c 'A-Za-z0-9_\n-' '_')
 [ -z "$SPEC_GUARD_MARK_SESSION_ID" ] && exit 0
 
 spec_guard_record_project() {
@@ -55,13 +54,9 @@ spec_guard_record_project() {
   local SPEC_GUARD_RECORD_BASE="${TMPDIR:-/tmp}/codex-hooks/spec-guard"
   local SPEC_GUARD_RECORD_DIR="${SPEC_GUARD_RECORD_BASE}/${SPEC_GUARD_MARK_SESSION_ID}"
   local SPEC_GUARD_RECORD_SESSION_DIR="$SPEC_GUARD_RECORD_DIR"
-  local SPEC_GUARD_RECORD_AGENT_ID="${2:-}"
-  local SPEC_GUARD_RECORD_FINGERPRINT="${3:-0}"
-  local SPEC_GUARD_RECORD_SCOPE="${4:-$SPEC_GUARD_RECORD_PROJECT}"
-  local SPEC_GUARD_RECORD_MODE="${5:-project}"
-  if [ -n "$SPEC_GUARD_RECORD_AGENT_ID" ]; then
-    SPEC_GUARD_RECORD_DIR="$SPEC_GUARD_RECORD_DIR/agents/$SPEC_GUARD_RECORD_AGENT_ID"
-  fi
+  local SPEC_GUARD_RECORD_FINGERPRINT="${2:-0}"
+  local SPEC_GUARD_RECORD_SCOPE="${3:-$SPEC_GUARD_RECORD_PROJECT}"
+  local SPEC_GUARD_RECORD_MODE="${4:-project}"
   local SPEC_GUARD_RECORD_MARKER="${SPEC_GUARD_RECORD_DIR}/read"
 
   mkdir -p "$SPEC_GUARD_RECORD_DIR"
@@ -71,8 +66,7 @@ spec_guard_record_project() {
     printf '%s\n' "$SPEC_GUARD_RECORD_PROJECT" >>"$SPEC_GUARD_RECORD_MARKER"
 
   if [ "$SPEC_GUARD_RECORD_FINGERPRINT" = "1" ]; then
-    if [ -z "$SPEC_GUARD_RECORD_AGENT_ID" ] &&
-      grep -qxF -- "$SPEC_GUARD_RECORD_PROJECT" "$SPEC_GUARD_RECORD_SESSION_DIR/bypass" 2>/dev/null; then
+    if grep -qxF -- "$SPEC_GUARD_RECORD_PROJECT" "$SPEC_GUARD_RECORD_SESSION_DIR/bypass" 2>/dev/null; then
       awk -v p="$SPEC_GUARD_RECORD_PROJECT" '$0 != p' "$SPEC_GUARD_RECORD_SESSION_DIR/bypass" \
         >"$SPEC_GUARD_RECORD_SESSION_DIR/bypass.tmp" &&
         mv -f -- "$SPEC_GUARD_RECORD_SESSION_DIR/bypass.tmp" "$SPEC_GUARD_RECORD_SESSION_DIR/bypass"
@@ -145,7 +139,7 @@ if [ -z "$SPEC_GUARD_MARK_PROJECT" ]; then
     SPEC_GUARD_MARK_EXPECTED=$(realpath -- "$SPEC_GUARD_MARK_EXPECTED" 2>/dev/null) || exit 0
     SPEC_GUARD_MARK_FILE_PATH=$(realpath -- "$SPEC_GUARD_MARK_FILE_PATH" 2>/dev/null) || exit 0
     [ "$SPEC_GUARD_MARK_EXPECTED" = "$SPEC_GUARD_MARK_FILE_PATH" ] || exit 0
-    spec_guard_record_project "$SPEC_GUARD_MARK_SCOPE" "$SPEC_GUARD_MARK_AGENT_ID" 1 "$SPEC_GUARD_MARK_SCOPE" umbrella
+    spec_guard_record_project "$SPEC_GUARD_MARK_SCOPE" 1 "$SPEC_GUARD_MARK_SCOPE" umbrella
   fi
   exit 0
 fi
@@ -202,6 +196,6 @@ case "$SPEC_GUARD_MARK_BASENAME" in
   *) exit 0 ;;
 esac
 
-spec_guard_record_project "$SPEC_GUARD_MARK_PROJECT" "$SPEC_GUARD_MARK_AGENT_ID" 1 "$SPEC_GUARD_MARK_PROJECT" project
+spec_guard_record_project "$SPEC_GUARD_MARK_PROJECT" 1 "$SPEC_GUARD_MARK_PROJECT" project
 
 exit 0

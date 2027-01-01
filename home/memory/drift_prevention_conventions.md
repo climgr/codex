@@ -66,8 +66,10 @@ shown by a Bash read command, so the read still counts when that file is
 outside the tool call's current directory.
 The exception applies only to spec-read enforcement; other project rules,
 VCS restrictions, test/lint and safety gates, and commit-message formatting
-remain active. Subagents still need their own umbrella read marker, and
-compaction clears the marker so the umbrella file must be re-read.
+remain active. Hook markers are session-scoped because Codex may omit agent
+identity from PreToolUse events; subagents still read the applicable spec as
+required by the agent instructions. Compaction clears the marker, so the
+umbrella file must be re-read.
 
 These hooks resolve repository roots by checking `.git` paths and never run
 VCS commands in a non-repository organization/user directory.

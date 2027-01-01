@@ -9,8 +9,8 @@
 # @@Copyright        :  Copyright: (c) 2026 Jason Hempstead, Casjays Developments
 # @@Created          :  Monday, July 20, 2026 00:00 EDT
 # @@File             :  spec-guard.sh
-# @@Description      :  PreToolUse hook: block project edits until the current AI.md/SPEC.md was read by this session or subagent
-# @@Changelog        :  Check spec fingerprints and require a separate read marker per subagent; an explicit session bypass still covers agents.
+# @@Description      :  PreToolUse hook: block project edits until the current AI.md/SPEC.md was read in this session
+# @@Changelog        :  Use session-scoped read markers because PreToolUse payloads may omit agent identity.
 # @@Changelog        :  20261126: Exempt AGENTS.override.md as a local instruction file.
 # @@Changelog        :  Wrapped two long BLOCKED message strings onto multiple lines to fix line-length violations.
 # @@Changelog        :  Accept a parent organization/user AI.md for child-repo spec reads without running VCS commands in umbrella directories.
@@ -46,7 +46,6 @@ fi
 
 SPEC_GUARD_FILE_PATH=$(printf '%s' "$SPEC_GUARD_INPUT" | jq -r 'try (.tool_input.file_path) catch "" // ""')
 SPEC_GUARD_SESSION_ID=$(printf '%s' "$SPEC_GUARD_INPUT" | jq -r '.session_id // ""')
-SPEC_GUARD_AGENT_ID=$(printf '%s' "$SPEC_GUARD_INPUT" | jq -r 'try (.agent_id) catch "" // ""' | tr -c 'A-Za-z0-9_\n-' '_')
 [ -z "$SPEC_GUARD_FILE_PATH" ] && exit 0
 [ -z "$SPEC_GUARD_SESSION_ID" ] && exit 0
 SPEC_GUARD_CWD=$(printf '%s' "$SPEC_GUARD_INPUT" | jq -r 'try (.cwd) catch "" // ""')
@@ -88,9 +87,6 @@ if [ "$SPEC_GUARD_SCOPE" != "$SPEC_GUARD_PROJECT" ]; then
 fi
 
 SPEC_GUARD_BASE="$SPEC_GUARD_SESSION_DIR"
-if [ -n "$SPEC_GUARD_AGENT_ID" ]; then
-  SPEC_GUARD_BASE="$SPEC_GUARD_SESSION_DIR/agents/$SPEC_GUARD_AGENT_ID"
-fi
 SPEC_GUARD_MARKER="$SPEC_GUARD_BASE/read"
 SPEC_GUARD_MARKER_KEY="$SPEC_GUARD_PROJECT"
 if [ "$SPEC_GUARD_SCOPE_MODE" = "umbrella" ]; then
@@ -114,12 +110,6 @@ announce a changed spec."
   exit 2
 fi
 
-if [ -n "$SPEC_GUARD_AGENT_ID" ] &&
-  grep -qxF -- "$SPEC_GUARD_MARKER_KEY" "$SPEC_GUARD_SESSION_DIR/read" 2>/dev/null &&
-  ! awk -F '\t' -v p="$SPEC_GUARD_MARKER_KEY" '$1 == p {f=1} END {exit !f}' "$SPEC_GUARD_SESSION_DIR/fp" 2>/dev/null; then
-  exit 0
-fi
-
 if [ "$SPEC_GUARD_SCOPE_MODE" = "umbrella" ]; then
   SPEC_GUARD_AI_FILE=$(spec_guard_ai_file "$SPEC_GUARD_SCOPE") || exit 0
   SPEC_GUARD_MSG="BLOCKED: Spec guard — the organization/user AI.md has not been read yet this session.
@@ -128,18 +118,14 @@ umbrella AI.md: ${SPEC_GUARD_AI_FILE}
 Read the relevant section of the umbrella AI.md, then retry this edit. The
 child AI.md/SPEC.md is not required by this hook; all other project and
 commit gates still apply.
-This gate re-arms after every compaction and whenever the spec changes on disk.
-A subagent must read the umbrella AI.md itself; it does not inherit the
-launching session's read."
+This gate re-arms after every compaction and whenever the spec changes on disk."
 else
   SPEC_GUARD_MSG="BLOCKED: Spec guard — this project's AI.md/SPEC.md has not been read yet this session.
 project_dir: ${SPEC_GUARD_PROJECT}
 Before editing project files: read the section relevant to this task from
 AI.md if present, otherwise SPEC.md. If both exist, also read any applicable
 SPEC.md rules. Then retry this edit.
-This gate re-arms after every compaction and whenever the spec changes on disk.
-A subagent must read the current AI.md/SPEC.md itself; it does not inherit the
-launching session's read."
+This gate re-arms after every compaction and whenever the spec changes on disk."
 fi
 
 printf '%s\n' "$SPEC_GUARD_MSG"

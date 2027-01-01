@@ -46,6 +46,8 @@ def run_apply_patch(payload, temp_root, file_path="src/new_module.py"):
         "session_id": payload["session_id"],
         "tool_input": {"command": patch},
     }
+    if "agent_id" in payload:
+        apply_payload["agent_id"] = payload["agent_id"]
     return subprocess.run(
         [sys.executable, str(PROJECT_DIR / "home/apply-patch-policy.py")],
         input=json.dumps(apply_payload),
@@ -157,7 +159,7 @@ class UmbrellaSpecGuardTests(unittest.TestCase):
         )
         self.assertEqual(allowed.returncode, 0, allowed.stderr)
 
-    def test_github_umbrella_full_and_section_reads_allow_child_patch(self):
+    def test_github_umbrella_read_allows_patch_without_pretool_agent_id(self):
         github_dir = self.umbrella / ".github"
         github_dir.mkdir()
         umbrella_ai = github_dir / "AI.md"
@@ -168,6 +170,7 @@ class UmbrellaSpecGuardTests(unittest.TestCase):
         read_payload = {
             "tool_name": "Read",
             "session_id": self.session,
+            "agent_id": "agent-same-session",
             "cwd": str(self.child),
             "tool_input": {"file_path": str(umbrella_ai)},
         }
@@ -189,7 +192,9 @@ class UmbrellaSpecGuardTests(unittest.TestCase):
 
         marker = self.temp_root / "codex-hooks/spec-guard" / self.session / "read"
         self.assertIn(str(self.umbrella.resolve()), marker.read_text(encoding="utf-8"))
-        allowed = run_apply_patch(read_payload, self.temp_root)
+        patch_payload = dict(read_payload)
+        patch_payload.pop("agent_id")
+        allowed = run_apply_patch(patch_payload, self.temp_root)
         self.assertEqual(allowed.returncode, 0, allowed.stderr)
 
     def test_project_spec_read_is_resolved_from_its_path(self):
