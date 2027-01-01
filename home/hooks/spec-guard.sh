@@ -93,12 +93,28 @@ if [ "$SPEC_GUARD_SCOPE_MODE" = "umbrella" ]; then
   SPEC_GUARD_MARKER_KEY="$SPEC_GUARD_SCOPE"
 fi
 
+SPEC_GUARD_STALE_READ=0
 if grep -qxF -- "$SPEC_GUARD_MARKER_KEY" "$SPEC_GUARD_MARKER" 2>/dev/null; then
   SPEC_GUARD_STORED=$(awk -F '\t' -v p="$SPEC_GUARD_MARKER_KEY" '$1 == p {print $2; exit}' "$SPEC_GUARD_BASE/fp" 2>/dev/null || true)
   [ -z "$SPEC_GUARD_STORED" ] && exit 0
   command -v sha256sum >/dev/null 2>&1 || exit 0
   [ -n "$SPEC_GUARD_CURRENT" ] || exit 0
   [ "$SPEC_GUARD_CURRENT" = "$SPEC_GUARD_STORED" ] && exit 0
+  SPEC_GUARD_STALE_READ=1
+else
+  for SPEC_GUARD_LEGACY_AGENT_DIR in "$SPEC_GUARD_SESSION_DIR"/agents/*; do
+    [ -d "$SPEC_GUARD_LEGACY_AGENT_DIR" ] || continue
+    grep -qxF -- "$SPEC_GUARD_MARKER_KEY" "$SPEC_GUARD_LEGACY_AGENT_DIR/read" 2>/dev/null || continue
+    SPEC_GUARD_STORED=$(awk -F '\t' -v p="$SPEC_GUARD_MARKER_KEY" '$1 == p {print $2; exit}' "$SPEC_GUARD_LEGACY_AGENT_DIR/fp" 2>/dev/null || true)
+    [ -z "$SPEC_GUARD_STORED" ] && exit 0
+    command -v sha256sum >/dev/null 2>&1 || exit 0
+    [ -n "$SPEC_GUARD_CURRENT" ] || exit 0
+    [ "$SPEC_GUARD_CURRENT" = "$SPEC_GUARD_STORED" ] && exit 0
+    SPEC_GUARD_STALE_READ=1
+  done
+fi
+
+if [ "$SPEC_GUARD_STALE_READ" = "1" ]; then
   SPEC_GUARD_MSG="BLOCKED: Spec guard — AI.md/SPEC.md changed on disk since it was read.
 project_dir: ${SPEC_GUARD_PROJECT}
 spec scope: ${SPEC_GUARD_SCOPE}

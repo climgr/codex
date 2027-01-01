@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -194,6 +195,26 @@ class UmbrellaSpecGuardTests(unittest.TestCase):
         self.assertIn(str(self.umbrella.resolve()), marker.read_text(encoding="utf-8"))
         patch_payload = dict(read_payload)
         patch_payload.pop("agent_id")
+        allowed = run_apply_patch(patch_payload, self.temp_root)
+        self.assertEqual(allowed.returncode, 0, allowed.stderr)
+
+    def test_legacy_agent_marker_allows_patch_after_guard_upgrade(self):
+        agent_dir = (
+            self.temp_root
+            / "codex-hooks/spec-guard"
+            / self.session
+            / "agents/previous-agent"
+        )
+        agent_dir.mkdir(parents=True)
+        umbrella = self.umbrella.resolve()
+        (agent_dir / "read").write_text(f"{umbrella}\n", encoding="utf-8")
+        fingerprint = hashlib.sha256((self.umbrella / "AI.md").read_bytes()).hexdigest()
+        (agent_dir / "fp").write_text(
+            f"{umbrella}\t{fingerprint}\n", encoding="utf-8"
+        )
+
+        patch_payload = self.payload("Write", self.edit_path)
+        patch_payload["cwd"] = str(self.child)
         allowed = run_apply_patch(patch_payload, self.temp_root)
         self.assertEqual(allowed.returncode, 0, allowed.stderr)
 
